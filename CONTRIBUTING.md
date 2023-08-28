@@ -14,6 +14,7 @@ There are a few important points to consider when contributing to OpenFIPS201:
 
 #### Copyright
 
-OpenFIPS201 is released entirely under the [MIT license](https://opensource.org/licenses/MIT). Since any contributions accepted into this repository remain the copyright of the author, we consider that by creating a pull request you are giving implicit approval for anything you submit to be released under the same MIT license and free of any other conditions, limitations or fees.
-
-If this isn't the case, then we probably can't accept your contribution, but of course the first thing is to get in touch **before** creating the pull request to chat about it if you are concerned.
+You retain copyright in your work. By submitting a contribution, you agree to license
+your original work under the [GNU GPL version 2 or later](LICENSE.md)
+(`GPL-2.0-or-later`). Identify third-party material and its license, and preserve
+its notices. Raise licensing questions before submitting a pull request.

@@ -1,3 +1,27 @@
+# OpenFIPS201 for OpenPhysical
+
+OpenPhysical distributes this fork as a whole under the GNU General Public License,
+version 2 or (at your option) any later version published by the Free Software
+Foundation (SPDX `GPL-2.0-or-later`). See [COPYING](COPYING) for version 2.
+
+This license applies to original contributions by Mistial Developer
+(`mistial-dev`, `admin@mistial.dev`) in this fork, including code, tests, tooling
+and documentation. These contributions are offered here under GPL-2.0-or-later
+without a separate MIT option. Copies previously received under MIT retain
+their original terms.
+
+This program is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY, including the implied warranties of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE.
+
+## Upstream and third-party material
+
+The MIT notice below covers the original [OpenFIPS201](https://github.com/makinako/OpenFIPS201)
+material. In modified files, the original portions retain their MIT terms.
+Third-party code, tools and data retain their respective notices and licenses.
+
+## Upstream OpenFIPS201 notice
+
 MIT License
 
 * Project - OpenFIPS201
