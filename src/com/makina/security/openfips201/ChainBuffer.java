@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// The MIT notice below applies to the original upstream portions. See LICENSE.md.
 /******************************************************************************
  * MIT License
  *
@@ -220,7 +222,6 @@ final class ChainBuffer {
       // We have been called in the middle of another operation! call resetAbort in case there is
       // some outstanding transaction
       resetAbort();
-      ISOException.throwIt(ISO7816.SW_CONDITIONS_NOT_SATISFIED);
     }
 
     //
