@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// The MIT notice below applies to the original upstream portions. See LICENSE.md.
 /******************************************************************************
  * MIT License
  *
@@ -263,6 +265,19 @@ final class PIVSecurityProvider {
       key.nextObject = firstKey;
       firstKey = key;
     }
+  }
+
+  void clearKeyMaterialExcept(byte retainedId) {
+    PIVKeyObject key = firstKey;
+    while (key != null) {
+      if (key.getId() != retainedId) {
+        key.clear();
+      }
+      key = (PIVKeyObject) key.nextObject;
+    }
+    // Keep linked-list definitions in place; only sensitive material and authenticated key state
+    // are cleared so provisioning profiles do not need to recreate object metadata.
+    clearAuthenticatedKey();
   }
 
   /**
