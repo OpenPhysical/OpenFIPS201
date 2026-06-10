@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// The MIT notice below applies to the original upstream portions. See LICENSE.md.
 /******************************************************************************
  * MIT License
  *
@@ -47,6 +49,16 @@ final class PIVDataObject extends PIVObject {
 
   PIVDataObject(byte id, byte modeContact, byte modeContactless, byte adminKey) {
     super(id, modeContact, modeContactless, adminKey, (byte) 0);
+  }
+
+  PIVDataObject(
+      byte[] idBuffer,
+      short idOffset,
+      short idLength,
+      byte modeContact,
+      byte modeContactless,
+      byte adminKey) {
+    super(idBuffer, idOffset, idLength, modeContact, modeContactless, adminKey, (byte) 0);
   }
 
   /**
