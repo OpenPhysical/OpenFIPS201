@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright: (c) 2026 OpenPhysical
-package dev.mistial.tools.openfips201.vci;
+package dev.mistial.tools.openfips201.common;
 
-final class BerTlvReader {
+public final class BerTlvReader {
   private BerTlvReader() {}
 
-  static Tlv read(byte[] data, int offset) {
+  public static Tlv read(byte[] data, int offset) {
     return read(data, offset, data.length);
   }
 
-  static Tlv read(byte[] data, int offset, int limit) {
+  public static Tlv read(byte[] data, int offset, int limit) {
     if (data == null) {
       throw new IllegalArgumentException("TLV data is null");
     }
@@ -66,7 +66,7 @@ final class BerTlvReader {
     return new Tlv(tagOffset, tag, valueOffset, length, nextOffset);
   }
 
-  static Tlv locate(byte[] data, int offset, int tag) {
+  public static Tlv locate(byte[] data, int offset, int tag) {
     int cursor = offset;
     while (cursor < data.length) {
       Tlv tlv = read(data, cursor);
@@ -78,12 +78,12 @@ final class BerTlvReader {
     return null;
   }
 
-  static final class Tlv {
-    final int tagOffset;
-    final int tag;
-    final int valueOffset;
-    final int length;
-    final int nextOffset;
+  public static final class Tlv {
+    public final int tagOffset;
+    public final int tag;
+    public final int valueOffset;
+    public final int length;
+    public final int nextOffset;
 
     Tlv(int tagOffset, int tag, int valueOffset, int length, int nextOffset) {
       this.tagOffset = tagOffset;
