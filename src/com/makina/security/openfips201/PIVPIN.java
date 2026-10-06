@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// The MIT notice below applies to the original upstream portions. See LICENSE.md.
 /******************************************************************************
  * MIT License
  *
@@ -34,8 +36,6 @@ interface PIVPIN extends PIN {
   byte getTryLimit();
 
   void setTryLimit(byte limit);
-
-  boolean supportsSetTryLimit();
 
   void update(byte[] pin, short offset, byte length) throws PINException;
 }
