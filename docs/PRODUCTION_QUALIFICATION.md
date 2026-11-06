@@ -134,7 +134,7 @@ tools/piv_test_runner/run-nist-vci-matrix.sh --out PRIVATE_OUTPUT_DIRECTORY
 ```
 
 `test-all` runs the eight-profile matrix (Standard/FIPS × CS2/CS7 × attestation enabled/disabled),
-the ZeroMQ bridge test, `test-sam` with slow tests, and `test-host` (SoftHSM custody and the
+the SignalR bridge test, `test-sam` with slow tests, and `test-host` (SoftHSM custody and the
 two-emulator issuance end-to-end tests; requires SoftHSM2). Assumption-aborted cases do not execute
 their full assertions. Keep generated issuer material and raw tester logs in private output.
 
@@ -242,3 +242,115 @@ Before issuing production credentials on a platform:
 
 Retain card/OS/provider version, reader firmware, build profile, CAP hash,
 provisioning profile, sanitized traces, and recovery outcomes with each result.
+
+
+## Administrative authorization context (issue #56)
+
+Management-key authorization and unfinished GENERAL AUTHENTICATE exchanges are
+revoked when the verified command protection changes between plaintext, PIV secure
+messaging, and GlobalPlatform SCP. Physical interface identity is tracked separately
+from configurable contactless access rules. An OPACITY replacement or failure,
+secure-messaging teardown, genuine deselect, or GP establishment attempt revokes
+management authorization and abandons pending exchanges and staged commands.
+Session replacement invalidates the old grant directly, without a wrapping generation
+counter. A plain GET RESPONSE carrying an existing protected response remains part
+of that protected logical command.
+
+Ordinary PIN validation, retry counts, PIN-Always, and ICC-wide Global PIN status keep
+their separate SP 800-73-5 lifetimes. Plain PIV operations can retain an established
+OPACITY session, but cannot consume its management authorization. Returning to that
+session requires fresh management authentication. Same-PIV SELECT keeps completed
+security status; genuine deselect clears it. GP privilege still requires authenticated,
+C-MAC-verified and C-ENC-decrypted protection on the current command.
+
+`AdministrativeAuthorizationContextTest` covers every protection transition,
+interface changes, same-context continuation, and ordinary PIN/retry preservation.
+`OpenFIPS201SecureMessagingDispatchTest` checks plaintext object-mutation rejection,
+pending-exchange clearing, malformed SM, teardown and deselect. The large-command
+fixture also checks rejection of a real plaintext management authentication before
+protected RSA import. Its positive parser cases explicitly seed synthetic protected
+authorization; they do not establish an authenticated OPACITY channel on hardware.
+
+Before deployment, qualify CS2 and CS7 on each card OS and reader transport, with a
+non-default management key withheld from the relay. Authenticate in session A and
+attempt plaintext mutations, fresh session B mutations, split authentication steps,
+and split privileged command chains. Check unchanged key/object/PIN values and retry
+budgets after every rejection. Repeat with malformed establishment, invalid MAC and
+padding, GP replacement/failure, interface switches, reset, deselect, management-key
+rotation/deletion and lifecycle transitions. Prove positive same-session operations,
+configured plaintext administration, ordinary PIV/SM-AUTH and same-PIV SELECT. Record
+CAP hashes and sanitized traces. No physical-card qualification is implied by the
+simulator matrix.
+
+Local software evidence, 2026-11-04: `ant -f build/build.xml test-all-matrix`
+completed successfully against the final source in 4 minutes 21 seconds using
+Microsoft OpenJDK 17.0.15, explicit Byte Buddy agent 1.17.7, and loopback sockets for
+the emulator-only provisioning fixture. The default JDK 26 is unsupported by the CAP
+converter; restricted loopback execution fails the existing ZeroMQ fixture. These
+are execution-environment requirements, not hardware qualification.
+
+* fips-CS2-attestation: 1083 tests, 0 failures, 0 errors, 0 skipped, 26 assumption-aborted.
+* fips-CS2-no-attestation: 1050 tests, 0 failures, 0 errors, 0 skipped, 84 assumption-aborted.
+* fips-CS7-attestation: 1083 tests, 0 failures, 0 errors, 0 skipped, 26 assumption-aborted.
+* fips-CS7-no-attestation: 1050 tests, 0 failures, 0 errors, 0 skipped, 84 assumption-aborted.
+* standard-CS2-attestation: 1069 tests, 0 failures, 0 errors, 0 skipped, 19 assumption-aborted.
+* standard-CS2-no-attestation: 1036 tests, 0 failures, 0 errors, 0 skipped, 78 assumption-aborted.
+* standard-CS7-attestation: 1069 tests, 0 failures, 0 errors, 0 skipped, 24 assumption-aborted.
+* standard-CS7-no-attestation: 1036 tests, 0 failures, 0 errors, 0 skipped, 83 assumption-aborted.
+
+### SignalR emulator migration qualification
+
+The emulator's outbound endpoint and Java BIBO use Microsoft's Java SignalR client
+`com.microsoft.signalr:signalr:10.0.14` (MIT), verified in Maven Central on
+2026-11-04. SignalR framing, TLS transport, invocation IDs and completion handling
+remain in that client. The .NET fixture host reuses OpenPhysical Messaging's
+negotiation, bounded sessions and delivery semantics. The endpoint binds the
+organization, job, station, insertion, reader, generation, sequence, interface and
+deadline; new sessions explicitly open and reset the emulator. A lost response
+poisons the endpoint until its fixture restarts. Contact uses `T=1`; contactless
+uses JavaCardEngine's `T=CL`, matching the existing NIST harness.
+
+Resolved additional dependencies: RxJava 3.0.11, reactive-streams 1.0.3, OkHttp
+4.12.0, Okio/okio-jvm 3.6.0, Kotlin stdlib/common/jdk7/jdk8 (Ivy currently resolves
+1.8.21 for stdlib/jdk7/jdk8 and 1.9.10 for common), JetBrains annotations 13.0,
+and slf4j-api 1.7.25. Existing Gson 2.11.0 overrides SignalR's 2.8.9. RxJava,
+OkHttp, Okio, Kotlin and Gson carry Apache-2.0 terms. OpenFIPS201's own
+`LICENSE.md` covers the applet and Java tools under MIT; these Java dependencies
+remain in that separately executed emulator process. They are not linked into
+OpenPhysical.Net's GPL-2.0/commercial assemblies. Preserve Java dependency
+license/notice files in emulator distributions. A future proposal to embed
+Apache-2.0 Java components into a GPL-2.0-only combined program requires a fresh
+license review rather than treating this process boundary as an exception.
+
+Current evidence: all eight Java regression profiles pass in 4 minutes 31 seconds:
+8540 tests ran, zero failed, and 424 profile-dependent assumptions aborted. The
+host/issuance/software-HSM suite passes all 37 tests without skips. Eight strict
+contract tests and two actual cross-language HTTPS relay tests pass after legacy
+transport removal. Relay tests cover GP installation, SCP03 protected commands,
+ATR/reset/new-session behavior, and two isolated simultaneous emulators. The
+explicit CI host-path override passes the same relay tests. The five legacy Java
+transport files and JeroMQ dependency are removed after these replacement gates
+passed. The existing coverage gate also passes in 2 minutes 12 seconds: applet
+line/branch coverage is 93.16%/81.71% (standard CS2 attestation), 91.86%/81.55%
+(standard CS7 without attestation), and 92.91%/81.11% (FIPS CS2 attestation).
+Host-tool coverage is 83.28% line and 64.88% branch; every configured per-class
+ratchet passes. Physical-card and production deployment qualification remain separate.
+
+#### Coordinated CI source gate
+
+Java test and coverage jobs build the relay through the shared
+`.github/actions/bootstrap-emulator` action. `OPENPHYSICAL_NET_REVISION` (or the
+workflow dispatch input) selects a full 40-character published Net commit, and
+`OPENPHYSICAL_NET_READ_TOKEN` supplies read-only access to that private repository.
+The Net checkout supplies `BiometricsSourceRevision` through its bootstrap's
+`--print-source-revision` mode; the action checks out that exact source and builds
+the canonical packages before building Emulator.Host. Both jobs use the same
+bootstrap and isolated package cache. Java fixtures consume the resulting host
+path through `OPENPHYSICAL_EMULATOR_HOST_DLL`.
+
+Missing source pins or credentials fail explicitly, including untrusted fork jobs
+without the private-checkout secret. This local implementation does not assert
+that an unpublished Net revision is available to CI. Publish the coordinated
+source through the authorized release process, configure the immutable revision
+and read-only token, then obtain fresh test and coverage CI evidence before
+release. No substitute older revision or disabled integration gate is accepted.

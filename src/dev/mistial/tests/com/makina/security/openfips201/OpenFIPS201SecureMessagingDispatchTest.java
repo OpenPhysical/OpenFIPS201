@@ -65,6 +65,127 @@ class OpenFIPS201SecureMessagingDispatchTest {
     session = engine.connect();
   }
 
+  @Test
+  void plaintextInjectionRevokesProtectedManagementAndPendingExchange() throws Exception {
+    transmit(new CommandAPDU(0, 0xA4, 4, 0, OPENFIPS201_AID_BYTES));
+    try (AutoCloseable ignored = enterEngineContext()) {
+      Applet applet = unwrapApplet(engine.getApplet(OPENFIPS201_AID));
+      Object piv = field(applet, "piv").get(applet);
+      Object provider = field(piv, "cspPIV").get(piv);
+      Object pending = field(piv, "authenticationContext").get(piv);
+      establishSyntheticSession(field(piv, "secureMessaging").get(piv));
+      method(provider.getClass(), "bindAdministrativeProtection", byte.class)
+          .invoke(provider, ChainBuffer.PROTECTION_PIV_SM);
+      method(provider.getClass(), "setAuthenticatedKey", byte.class).invoke(provider, (byte) 0x9B);
+      java.util.Arrays.fill(
+          ((byte[]) method(pending.getClass(), "buffer").invoke(pending)), (byte) 0x51);
+      Object store = field(piv, "dataStore").get(piv);
+      method(
+              store.getClass(),
+              "create",
+              byte[].class,
+              short.class,
+              short.class,
+              byte.class,
+              byte.class,
+              byte.class,
+              short.class)
+          .invoke(
+              store,
+              hex("5FC108"),
+              (short) 0,
+              (short) 3,
+              PIVObject.ACCESS_MODE_ALWAYS,
+              PIVObject.ACCESS_MODE_ALWAYS,
+              (byte) 0x9B,
+              (short) 300);
+      // A plaintext privileged mutation cannot consume authentication acquired inside OPACITY.
+      ResponseAPDU response = transmit(new CommandAPDU(0, 0xDB, 0x3F, 0xFF, hex("5C035FC1085300")));
+      assertEquals(0x6982, response.getSW());
+      assertEquals(
+          false,
+          method(provider.getClass(), "checkAccessModeAdmin", byte.class)
+              .invoke(provider, (byte) 0x9B));
+      assertArrayEquals(
+          new byte[((byte[]) method(pending.getClass(), "buffer").invoke(pending)).length],
+          ((byte[]) method(pending.getClass(), "buffer").invoke(pending)));
+      assertEquals(
+          true,
+          method(piv.getClass(), "isSecureMessagingEstablished").invoke(piv),
+          "Plain PIV retains the SM session");
+      method(provider.getClass(), "bindAdministrativeProtection", byte.class)
+          .invoke(provider, ChainBuffer.PROTECTION_PIV_SM);
+      assertEquals(
+          false,
+          method(provider.getClass(), "checkAccessModeAdmin", byte.class)
+              .invoke(provider, (byte) 0x9B),
+          "No revival on return");
+    }
+  }
+
+  @Test
+  void sessionDestructionRevokesManagementAndIncompleteExchange() throws Exception {
+    transmit(new CommandAPDU(0, 0xA4, 4, 0, OPENFIPS201_AID_BYTES));
+    try (AutoCloseable ignored = enterEngineContext()) {
+      Applet applet = unwrapApplet(engine.getApplet(OPENFIPS201_AID));
+      Object piv = field(applet, "piv").get(applet);
+      Object provider = field(piv, "cspPIV").get(piv);
+      Object pending = field(piv, "authenticationContext").get(piv);
+      for (int transition = 0; transition < 4; transition++) {
+        establishSyntheticSession(field(piv, "secureMessaging").get(piv));
+        method(provider.getClass(), "bindAdministrativeProtection", byte.class)
+            .invoke(provider, ChainBuffer.PROTECTION_PIV_SM);
+        method(provider.getClass(), "setAuthenticatedKey", byte.class)
+            .invoke(provider, (byte) 0x9B);
+        java.util.Arrays.fill(
+            ((byte[]) method(pending.getClass(), "buffer").invoke(pending)), (byte) 0x51);
+        if (transition == 0) method(piv.getClass(), "clearSecureMessaging").invoke(piv);
+        if (transition == 1) method(piv.getClass(), "deselect").invoke(piv);
+        if (transition == 2)
+          method(piv.getClass(), "setIsContactless", boolean.class).invoke(piv, true);
+        if (transition == 3) {
+          // Malformed protected command tears down keys as well as the management grant.
+          byte[] malformed = hex("0CCB3FFF029700");
+          assertThrows(ISOException.class, () -> unwrapProtected(piv, malformed, (short) 2));
+        }
+        assertEquals(
+            false,
+            method(provider.getClass(), "checkAccessModeAdmin", byte.class)
+                .invoke(provider, (byte) 0x9B));
+        assertArrayEquals(
+            new byte[((byte[]) method(pending.getClass(), "buffer").invoke(pending)).length],
+            ((byte[]) method(pending.getClass(), "buffer").invoke(pending)));
+        assertEquals(false, method(piv.getClass(), "isSecureMessagingEstablished").invoke(piv));
+      }
+    }
+  }
+
+  @Test
+  void malformedEstablishmentRevokesEvenPlaintextManagementAuthorization() throws Exception {
+    transmit(new CommandAPDU(0, 0xA4, 4, 0, OPENFIPS201_AID_BYTES));
+    try (AutoCloseable ignored = enterEngineContext()) {
+      Applet applet = unwrapApplet(engine.getApplet(OPENFIPS201_AID));
+      Object piv = field(applet, "piv").get(applet);
+      Object provider = field(piv, "cspPIV").get(piv);
+      CommandAPDU[] malformed = {
+        new CommandAPDU(0, 0x50, 0, 0, new byte[8]),
+        new CommandAPDU(0, 0x82, 0, 0, new byte[16]),
+        new CommandAPDU(
+            0, 0x87, PIV.ID_ALG_ECC_SM & 0xFF, PIV.ID_KEY_SECURE_MESSAGING & 0xFF, hex("7C00"))
+      };
+      for (CommandAPDU command : malformed) {
+        method(provider.getClass(), "setAuthenticatedKey", byte.class)
+            .invoke(provider, (byte) 0x9B);
+        ResponseAPDU response = transmit(command);
+        assertTrue(response.getSW() != 0x9000);
+        assertEquals(
+            false,
+            method(provider.getClass(), "checkAccessModeAdmin", byte.class)
+                .invoke(provider, (byte) 0x9B));
+      }
+    }
+  }
+
   private static boolean isCs2Build() {
     return !"CS7".equalsIgnoreCase(System.getProperty("vci.suite", "CS2"));
   }
@@ -932,9 +1053,9 @@ class OpenFIPS201SecureMessagingDispatchTest {
     Class<?> secureMessagingClass = secureMessaging.getClass();
 
     try (AutoCloseable ignored = enterEngineContext()) {
+      method(piv.getClass(), "setIsContactless", boolean.class).invoke(piv, true);
       loadSessionKeys(secureMessaging, zeroSessionKeys());
       method(secureMessagingClass, "markEstablished", boolean.class).invoke(secureMessaging, false);
-      method(piv.getClass(), "setIsContactless", boolean.class).invoke(piv, true);
     }
 
     byte[] plaintext = new byte[600];
@@ -1006,6 +1127,8 @@ class OpenFIPS201SecureMessagingDispatchTest {
               PIVObject.ACCESS_MODE_ALWAYS,
               (byte) 0x00,
               (short) 300);
+      method(securityProvider.getClass(), "bindAdministrativeProtection", byte.class)
+          .invoke(securityProvider, ChainBuffer.PROTECTION_PIV_SM);
       method(securityProvider.getClass(), "setAuthenticatedKey", byte.class)
           .invoke(securityProvider, (byte) 0x9B);
       loadSessionKeys(secureMessaging, zeroSessionKeys());
@@ -1067,9 +1190,9 @@ class OpenFIPS201SecureMessagingDispatchTest {
     Object secureMessaging = field(piv, "secureMessaging").get(piv);
     Class<?> secureMessagingClass = secureMessaging.getClass();
     try (AutoCloseable ignored = enterEngineContext()) {
+      method(piv.getClass(), "setIsContactless", boolean.class).invoke(piv, true);
       loadSessionKeys(secureMessaging, zeroSessionKeys());
       method(secureMessagingClass, "markEstablished", boolean.class).invoke(secureMessaging, false);
-      method(piv.getClass(), "setIsContactless", boolean.class).invoke(piv, true);
     }
 
     byte[] command = authenticatedEncryptedDataCommand(new byte[600]);
@@ -1102,9 +1225,9 @@ class OpenFIPS201SecureMessagingDispatchTest {
     Object secureMessaging = field(piv, "secureMessaging").get(piv);
     Class<?> secureMessagingClass = secureMessaging.getClass();
     try (AutoCloseable ignored = enterEngineContext()) {
+      method(piv.getClass(), "setIsContactless", boolean.class).invoke(piv, true);
       loadSessionKeys(secureMessaging, zeroSessionKeys());
       method(secureMessagingClass, "markEstablished", boolean.class).invoke(secureMessaging, false);
-      method(piv.getClass(), "setIsContactless", boolean.class).invoke(piv, true);
     }
 
     byte[] command = authenticatedEncryptedDataCommand(new byte[600]);
@@ -2276,8 +2399,8 @@ class OpenFIPS201SecureMessagingDispatchTest {
     for (Object[] row : rows) {
       byte[] command = (byte[]) row[1];
       try (AutoCloseable ignored = enterEngineContext()) {
-        establishSyntheticSession(sm);
         method(piv.getClass(), "setIsContactless", boolean.class).invoke(piv, true);
+        establishSyntheticSession(sm);
       }
       int bodyLength = command.length - 5;
       assertSw(
@@ -2333,8 +2456,8 @@ class OpenFIPS201SecureMessagingDispatchTest {
       command[ISO7816.OFFSET_P2] = (byte) 0xFF;
       System.arraycopy(body, 0, command, 5, body.length);
       try (AutoCloseable ignored = enterEngineContext()) {
-        establishSyntheticSession(sm);
         method(piv.getClass(), "setIsContactless", boolean.class).invoke(piv, true);
+        establishSyntheticSession(sm);
       }
       int expected = (Integer) row[2];
       assertSw(

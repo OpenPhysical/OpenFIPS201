@@ -73,7 +73,9 @@ final class PIVSecurityProvider {
   // If non-zero, indicates the last key that was successfully authenticated
   private static final short STATE_AUTH_KEY = (short) 3;
 
-  private static final short LENGTH_TRANSIENT_STATE = (short) 4;
+  private static final short STATE_ADMIN_PROTECTION = (short) 4;
+  private static final short STATE_ADMIN_INTERFACE = (short) 5;
+  private static final short LENGTH_TRANSIENT_STATE = (short) 6;
 
   //
   // Constants - Security Counters
@@ -169,6 +171,23 @@ final class PIVSecurityProvider {
 
   void setAuthenticatedKey(byte key) {
     transientState[STATE_AUTH_KEY] = key;
+  }
+
+  /** The dispatcher calls this only after verifying the command's transport protection. */
+  boolean bindAdministrativeProtection(byte protection) {
+    if (transientState[STATE_ADMIN_PROTECTION] == protection) return false;
+    transientState[STATE_ADMIN_PROTECTION] = protection;
+    clearAuthenticatedKey();
+    return true;
+  }
+
+  /** Keep physical interface identity separate from configurable contactless access rules. */
+  boolean bindAdministrativeInterface(boolean contactless) {
+    byte value = contactless ? FLAG_TRUE : FLAG_FALSE;
+    if (transientState[STATE_ADMIN_INTERFACE] == value) return false;
+    transientState[STATE_ADMIN_INTERFACE] = value;
+    clearAuthenticatedKey();
+    return true;
   }
 
   void clearAuthenticatedKey() {

@@ -129,37 +129,37 @@ class OpenFIPS201RealScp03Test extends OpenFIPS201TestSupport {
             + " Discovery Object as not found");
   }
 
-  /**
-   * GP SCP03 v1.1.2 Section 5.5 sets R_MAC "after successful processing of an EXTERNAL AUTHENTICATE
-   * command with P1 indicating R-MAC (P1='1x' or '3x')". OpenFIPS201 never wraps responses, so it
-   * refuses that security level instead of returning unprotected responses under it.
-   */
+  /** Real provider authenticates data and preserves command state across a bare error. */
   @Test
-  void responseProtectionSecurityLevelsAreRefused() throws Exception {
+  void responseProtectionAuthenticatesStatusAcrossBareError() throws Exception {
+    int objectId = 0x10;
     for (EnumSet<GPSession.APDUMode> mode :
         java.util.Arrays.asList(
             EnumSet.of(GPSession.APDUMode.MAC, GPSession.APDUMode.ENC, GPSession.APDUMode.RMAC),
-            EnumSet.of(
-                GPSession.APDUMode.MAC,
-                GPSession.APDUMode.ENC,
-                GPSession.APDUMode.RMAC,
-                GPSession.APDUMode.RENC))) {
-      GPSession gp =
-          GPSession.connect(session, new pro.javacard.capfile.AID(OPENFIPS201_AID_BYTES));
+            EnumSet.of(GPSession.APDUMode.MAC, GPSession.APDUMode.ENC,
+                GPSession.APDUMode.RMAC, GPSession.APDUMode.RENC))) {
+      GPSession gp = GPSession.connect(session, new pro.javacard.capfile.AID(OPENFIPS201_AID_BYTES));
       PlaintextKeys keys = PlaintextKeys.fromMasterKey(TEST_SCP03_KEY);
       keys.setVersion(0);
-      Exception refused =
-          org.junit.jupiter.api.Assertions.assertThrows(
-              Exception.class,
-              () ->
-                  gp.openSecureChannel(
-                      keys,
-                      new GPSecureChannelVersion(GPSecureChannelVersion.SCP.SCP03, 0),
-                      null,
-                      mode));
-      org.junit.jupiter.api.Assertions.assertTrue(
-          String.valueOf(refused.getMessage()).contains("6982"),
-          mode + " must be refused with 6982, was: " + refused);
+      gp.openSecureChannel(keys,
+          new GPSecureChannelVersion(GPSecureChannelVersion.SCP.SCP03, 0), null, mode);
+      apdu4j.core.ResponseAPDU status = gp.transmit(new apdu4j.core.CommandAPDU(
+          0x80, 0xCB, 0xFF, 0xFF, new byte[] {0x5C, 0x03, 0x2F, 0x47, 0x53}, 256));
+      assertEquals(0x9000, status.getSW(), mode + " protected GET STATUS");
+      org.junit.jupiter.api.Assertions.assertTrue(status.getData().length > 2);
+      assertEquals(0x53, status.getData()[0] & 0xff);
+      byte[] definition = hex("640F8B035FFF018C017F8D017F92020100");
+      definition[6] = (byte) objectId++;
+      apdu4j.core.ResponseAPDU created = gp.transmit(
+          new apdu4j.core.CommandAPDU(0x80, 0xDB, 0xFF, 0xFF, definition));
+      assertEquals(0x9000, created.getSW(), mode + " protected CREATE DATA OBJECT");
+      assertEquals(0, created.getData().length, "Empty success must have its R-MAC verified and removed");
+      // Undefined Discovery Object gives a permitted bare error; the next protected response
+      // must still verify with the correct command counter and C-MAC chaining value.
+      assertEquals(0x6A82, gp.transmit(new apdu4j.core.CommandAPDU(
+          0x00, 0xCB, 0x3F, 0xFF, new byte[] {0x5C, 0x01, 0x7E}, 256)).getSW());
+      assertEquals(0x9000, gp.transmit(new apdu4j.core.CommandAPDU(
+          0x80, 0xCB, 0xFF, 0xFF, new byte[] {0x5C, 0x03, 0x2F, 0x47, 0x53}, 256)).getSW(), mode + " GET STATUS after bare error");
     }
   }
 

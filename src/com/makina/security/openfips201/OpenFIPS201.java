@@ -310,6 +310,14 @@ public final class OpenFIPS201 extends Applet implements AppletEvent, ExtendedLe
             && !pivSecureMessagingCla
             && !gpSecureMessagingCla;
 
+    if (buffer[ISO7816.OFFSET_INS] == INS_GP_GET_RESPONSE
+        && piv.isScpResponseActive() && !plaintextGetResponse) {
+      // A sealed logical response is continued at the transport layer, not by a new SCP command.
+      GPSystem.getSecureChannel().resetSecurity();
+      piv.invalidateAdministrativeContext();
+      ISOException.throwIt(ISO7816.SW_SECURITY_STATUS_NOT_SATISFIED);
+    }
+
     // SPECIAL CASE 1 - plaintext GET RESPONSE
     // We handle plaintext GET RESPONSE before incoming-data processing because it carries no
     // command data. A GP SCP-protected GET RESPONSE must not take this shortcut: the platform
@@ -322,6 +330,7 @@ public final class OpenFIPS201 extends Applet implements AppletEvent, ExtendedLe
         piv.processOutgoingSecureContinuation(apdu);
         return;
       }
+      if (!piv.isScpResponseActive()) piv.bindAdministrativeCommandContext();
       piv.processOutgoing(apdu);
       return;
     }
@@ -350,6 +359,16 @@ public final class OpenFIPS201 extends Applet implements AppletEvent, ExtendedLe
     piv.setIsSecureChannel(false);
     piv.clearSecureMessagingCommand();
 
+    // A failed establishment must not retain an earlier management grant, even when its
+    // template is malformed and cannot reach the establishment handler.
+    if (!pivSecureMessagingCla
+        && !gpSecureMessagingCla
+        && buffer[ISO7816.OFFSET_INS] == INS_PIV_GENERAL_AUTHENTICATE
+        && buffer[ISO7816.OFFSET_P1] == PIV.ID_ALG_ECC_SM
+        && buffer[ISO7816.OFFSET_P2] == PIV.ID_KEY_SECURE_MESSAGING) {
+      piv.invalidateAdministrativeAuthentication();
+    }
+
     if (pivSecureMessagingCla) {
       length = piv.unwrapSecureMessagingCommand(buffer, offset, length);
     } else if (!gpSecureMessagingCla && isPlaintextOpacityEstablishment(buffer, offset, length)) {
@@ -369,11 +388,21 @@ public final class OpenFIPS201 extends Applet implements AppletEvent, ExtendedLe
       if ((secureChannel.getSecurityLevel() & SC_MASK) == SC_MASK) {
         // Validate and unwrap the APDU, including the header bytes
         length += offset; // Add the header length
-        length = secureChannel.unwrap(buffer, (short) 0, length);
+        try {
+          length = secureChannel.unwrap(buffer, (short) 0, length);
+        } catch (RuntimeException failure) {
+          piv.invalidateAdministrativeContext();
+          throw failure;
+        }
         length -= offset; // Remove the header length
         piv.setIsSecureChannel(true);
+      } else if (buffer[ISO7816.OFFSET_INS] != INS_GP_EXTERNAL_AUTHENTICATE) {
+        piv.invalidateAdministrativeContext();
+        ISOException.throwIt(ISO7816.SW_SECURITY_STATUS_NOT_SATISFIED);
       }
     }
+
+    piv.bindAdministrativeCommandContext();
 
     byte[] commandDataBuffer = buffer;
     short commandDataOffset = offset;
@@ -486,11 +515,16 @@ public final class OpenFIPS201 extends Applet implements AppletEvent, ExtendedLe
           ISOException.throwIt(ISO7816.SW_INS_NOT_SUPPORTED);
       }
 
-      if (piv.isSecureMessagingCommand()) {
+      if (piv.isSecureMessagingCommand() || piv.isScpResponseProtected()) {
         piv.processOutgoing(apdu);
       }
     } catch (ISOException ex) {
       short reason = ex.getReason();
+      if (piv.isScpResponseProtected()) {
+        // Outgoing data already sealed by PIV must not be wrapped twice.
+        if (apdu.getCurrentState() < APDU.STATE_OUTGOING) piv.processOutgoing(apdu, reason);
+        throw ex;
+      }
       if (!piv.isSecureMessagingCommand()
           || (short) (reason & (short) 0xFF00) == ISO7816.SW_BYTES_REMAINING_00) {
         throw ex;
@@ -511,6 +545,10 @@ public final class OpenFIPS201 extends Applet implements AppletEvent, ExtendedLe
       // '90 00', which is an error in secure messaging; SP 800-73-5 Part 2 Section 4.3 then
       // requires the session keys to be zeroized.
       if (piv.isSecureMessagingCommand()) piv.clearSecureMessaging();
+      if (piv.isScpResponseProtected()) {
+        GPSystem.getSecureChannel().resetSecurity();
+        piv.invalidateAdministrativeContext();
+      }
       throw ex;
     }
   }
@@ -520,6 +558,7 @@ public final class OpenFIPS201 extends Applet implements AppletEvent, ExtendedLe
     byte ins = buffer[ISO7816.OFFSET_INS];
 
     if (ins == INS_GP_INITIALIZE_UPDATE || ins == INS_GP_EXTERNAL_AUTHENTICATE) {
+      piv.invalidateAdministrativeContext();
       byte expected = ins == INS_GP_INITIALIZE_UPDATE ? (byte) 0x80 : (byte) 0x84;
       if (cla != expected) {
         // A command sent with secure messaging that fails with a status other than '61 XX' or
@@ -654,6 +693,7 @@ public final class OpenFIPS201 extends Applet implements AppletEvent, ExtendedLe
    * @param apdu The APDU to process.
    */
   private void processGP_SECURECHANNEL(APDU apdu) {
+    piv.invalidateAdministrativeContext();
 
     /*
      * PRE-CONDITIONS
@@ -674,16 +714,7 @@ public final class OpenFIPS201 extends Applet implements AppletEvent, ExtendedLe
     short length = secureChannel.processSecurity(apdu);
     short offset = apdu.getOffsetCdata();
 
-    // STEP 2 - GP SCP03 v1.1.2 Section 5.5 sets R_MAC or R_ENCRYPTION "after successful processing
-    // of an EXTERNAL AUTHENTICATE command with P1 indicating R-MAC (P1='1x' or '3x')". This applet
-    // protects commands only and never wraps responses, so it refuses a session at a security level
-    // it would not honour rather than return unprotected responses under it.
-    if ((secureChannel.getSecurityLevel() & (SecureChannel.R_MAC | SecureChannel.R_ENCRYPTION))
-        != (byte) 0) {
-      secureChannel.resetSecurity();
-      ISOException.throwIt(ISO7816.SW_SECURITY_STATUS_NOT_SATISFIED);
-    }
-
+    // EXTERNAL AUTHENTICATE itself is unprotected; subsequent verified commands use wrap().
     // Send the response
     apdu.setOutgoingAndSend(offset, length);
   }

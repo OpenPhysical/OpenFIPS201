@@ -71,6 +71,12 @@ class OpenFIPS201LargeSecureMessagingCommandTest extends OpenFIPS201TestSupport 
     assertTrue(exponent.length > SHORT_APDU_MAX_DATA, "exponent update exceeds a short APDU");
 
     authenticateCardManagementKey(StandardCardProfile.ADMIN_KEY_ALG, StandardCardProfile.ADMIN_KEY);
+    assertProtectedStatus(
+        0x6982,
+        protectedCommand(0x25, 0x01, KEY_MANAGEMENT, modulus),
+        "plaintext authentication cannot authorize a protected import");
+
+    authenticateSyntheticManagementSession();
     assertProtectedStatus(0x9000, protectedCommand(0x25, 0x01, KEY_MANAGEMENT, modulus), "modulus");
     // The completed update clears the 9B authentication, so the handler ran to its last step.
     assertProtectedStatus(
@@ -78,12 +84,12 @@ class OpenFIPS201LargeSecureMessagingCommandTest extends OpenFIPS201TestSupport 
         protectedCommand(0x25, 0x01, KEY_MANAGEMENT, keyUpdate(0x82, hex("010001"))),
         "update after the 9B authentication was consumed");
 
-    authenticateCardManagementKey(StandardCardProfile.ADMIN_KEY_ALG, StandardCardProfile.ADMIN_KEY);
+    authenticateSyntheticManagementSession();
     assertProtectedStatus(
         0x9000,
         protectedCommand(0x25, 0x01, KEY_MANAGEMENT, keyUpdate(0x82, hex("010001"))),
         "public exponent");
-    authenticateCardManagementKey(StandardCardProfile.ADMIN_KEY_ALG, StandardCardProfile.ADMIN_KEY);
+    authenticateSyntheticManagementSession();
     assertProtectedStatus(
         0x9000, protectedCommand(0x25, 0x01, KEY_MANAGEMENT, exponent), "private exponent");
 
@@ -148,7 +154,7 @@ class OpenFIPS201LargeSecureMessagingCommandTest extends OpenFIPS201TestSupport 
   @Test
   void protectedGenerateParsesTheReassembledTemplate() throws Exception {
     defineKey(KEY_AUTHENTICATION, ROLE_SIGN, ATTR_NONE);
-    authenticateCardManagementKey(StandardCardProfile.ADMIN_KEY_ALG, StandardCardProfile.ADMIN_KEY);
+    authenticateSyntheticManagementSession();
     byte[] exponent = new byte[RSA_2048_BYTES];
     exponent[RSA_2048_BYTES - 3] = 0x01;
     exponent[RSA_2048_BYTES - 1] = 0x01;
@@ -263,6 +269,25 @@ class OpenFIPS201LargeSecureMessagingCommandTest extends OpenFIPS201TestSupport 
       method(sm.getClass(), "setSessionKeys", byte[].class, short.class, short.class)
           .invoke(sm, new byte[sessionKey().length * 4], (short) 0, keyLength);
       method(sm.getClass(), "markEstablished", boolean.class).invoke(sm, false);
+    }
+  }
+
+  /** Parser tests install synthetic session keys, so seed a grant in that same context. */
+  private void authenticateSyntheticManagementSession() throws Exception {
+    establishSyntheticSession();
+    Method asCurrent = engine.getClass().getMethod("asCurrent");
+    asCurrent.setAccessible(true);
+    try (AutoCloseable ignored = (AutoCloseable) asCurrent.invoke(engine)) {
+      Applet applet = unwrapApplet(engine.getApplet(OPENFIPS201_AID));
+      Object piv = field(applet, "piv").get(applet);
+      Object provider = field(piv, "cspPIV").get(piv);
+      Class<?> chain =
+          Class.forName(
+              "com.makina.security.openfips201.ChainBuffer", true, piv.getClass().getClassLoader());
+      byte protection = field(chain, "PROTECTION_PIV_SM").getByte(null);
+      method(provider.getClass(), "bindAdministrativeProtection", byte.class)
+          .invoke(provider, protection);
+      method(provider.getClass(), "setAuthenticatedKey", byte.class).invoke(provider, (byte) 0x9B);
     }
   }
 

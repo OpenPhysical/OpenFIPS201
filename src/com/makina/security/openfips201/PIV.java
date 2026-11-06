@@ -30,6 +30,8 @@ import javacard.framework.APDU;
 import javacard.framework.ISO7816;
 import javacard.framework.ISOException;
 import javacard.framework.JCSystem;
+import org.globalplatform.GPSystem;
+import org.globalplatform.SecureChannel;
 import javacard.framework.Util;
 
 /**
@@ -333,6 +335,24 @@ final class PIV {
     authenticationContext.reset();
   }
 
+  /** Transport transitions revoke management authorization without changing ordinary PIN status. */
+  void bindAdministrativeCommandContext() {
+    if (cspPIV.bindAdministrativeProtection(currentProtection())) {
+      authenticationContext.reset();
+    }
+  }
+
+  void invalidateAdministrativeAuthentication() {
+    cspPIV.clearAuthenticatedKey();
+    authenticationContext.reset();
+  }
+
+  void invalidateAdministrativeContext() {
+    invalidateAdministrativeAuthentication();
+    chainBuffer.abort();
+    dataStore.abortPendingUpdates();
+  }
+
   private byte currentProtection() {
     byte protection = ChainBuffer.PROTECTION_PLAIN;
     if (cspPIV.getIsSecureChannel()) {
@@ -368,6 +388,7 @@ final class PIV {
    * application-error statuses retain the session and must not take this path.
    */
   void clearSecureMessaging() {
+    invalidateAdministrativeContext();
     clearSecureMessagingCommand();
     secureMessaging.clear();
     chainBuffer.abort();
@@ -504,6 +525,15 @@ final class PIV {
       return;
     }
 
+    if (isScpResponseProtected() || chainBuffer.isScpResponseActive()) {
+      if (sw != ISO7816.SW_NO_ERROR && (short) (sw & (short) 0xFF00) != (short) 0x6200
+          && (short) (sw & (short) 0xFF00) != (short) 0x6300) {
+        chainBuffer.abortOutgoing();
+        ISOException.throwIt(sw);
+      }
+      chainBuffer.processOutgoingScp(apdu, GPSystem.getSecureChannel(), sw);
+      return;
+    }
     if (sw != ISO7816.SW_NO_ERROR) {
       ISOException.throwIt(sw);
     }
@@ -525,6 +555,15 @@ final class PIV {
       dataStore.abortPendingUpdates();
     }
     chainBuffer.processOutgoing(apdu, currentProtection());
+  }
+
+  boolean isScpResponseActive() {
+    return chainBuffer.isScpResponseActive();
+  }
+
+  boolean isScpResponseProtected() {
+    return cspPIV.getIsSecureChannel()
+        && (GPSystem.getSecureChannel().getSecurityLevel() & SecureChannel.R_MAC) != 0;
   }
 
   void processOutgoingSecure(APDU apdu, short sw) {
@@ -692,6 +731,7 @@ final class PIV {
     // in the PIV Card Application shall be set to FALSE.
 
     // Reset all security conditions in the security provider
+    authenticationContext.reset();
     cspPIV.clearAuthenticatedKey();
     cspPIV.clearPINAlways();
     cspPIV.clearApplicationVerification();
@@ -989,6 +1029,7 @@ final class PIV {
   }
 
   void setIsContactless(boolean value) {
+    if (cspPIV.bindAdministrativeInterface(value)) clearSecureMessaging();
 
     // This can be overriden by configuration to ignore the contactless interface
     if (config.readFlag(Config.OPTION_IGNORE_CONTACTLESS_ACL)) {

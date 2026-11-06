@@ -515,6 +515,7 @@ final class PIVAuthenticationCommandHandler {
   private short establishOpacity(
       PIVKeyObjectECC key, short challengeOffset, short challengeLength) {
     authenticateReset();
+    cspPIV.clearAuthenticatedKey();
     secureMessaging.clear();
 
     if (key.getMechanism() != ID_ALG_ECC_SM) {

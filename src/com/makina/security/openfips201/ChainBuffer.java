@@ -31,6 +31,7 @@ import javacard.framework.ISO7816;
 import javacard.framework.ISOException;
 import javacard.framework.JCSystem;
 import javacard.framework.Util;
+import org.globalplatform.SecureChannel;
 
 /**
  * ChainBuffer supports reading and writing of buffers larger than a single APDU frame. It takes
@@ -52,6 +53,9 @@ final class ChainBuffer {
 
   // The chain context is writing (supporting chained commands of whatever INS started it)
   static final short STATE_INCOMING_APDU = (short) 0x03;
+
+  private static final short MAX_SCP_RESPONSE = (short) /* SCP_RESPONSE_CAPACITY */1152;
+  private byte[] scpResponse;
 
   // The chain state
   private static final short CONTEXT_STATE = (short) 0;
@@ -82,7 +86,8 @@ final class ChainBuffer {
   private static final short CONTEXT_PROTECTION = (short) 9;
 
   // Total length of the context transient object
-  private static final short LENGTH_CONTEXT = (short) 10;
+  private static final short CONTEXT_RESPONSE_SW = (short) 10;
+  private static final short LENGTH_CONTEXT = (short) 11;
 
   static final byte PROTECTION_PLAIN = (byte) 0;
   static final byte PROTECTION_PIV_SM = (byte) 1;
@@ -201,6 +206,7 @@ final class ChainBuffer {
     context[CONTEXT_REMAINING] = length;
     context[CONTEXT_LENGTH] = length;
     context[CONTEXT_CLEAR_ON_COMPLETE] = clearOnCompletion ? (short) 1 : (short) 0;
+    context[CONTEXT_RESPONSE_SW] = ISO7816.SW_NO_ERROR;
   }
 
   boolean isOutgoingActive() {
@@ -486,6 +492,63 @@ final class ChainBuffer {
     ISOException.throwIt(outgoingStatusWord());
   }
 
+  /** Seals one logical response before ISO transport fragmentation. */
+  void processOutgoingScp(APDU apdu, SecureChannel channel, short sw) {
+    boolean continuation = apdu.getBuffer()[ISO7816.OFFSET_INS] == INS_GET_RESPONSE;
+    if (continuation) {
+      if (!isOutgoingActive() || dataPtr[0] != scpResponse) {
+        abort();
+        ISOException.throwIt(ISO7816.SW_CONDITIONS_NOT_SATISFIED);
+      }
+      processOutgoing(apdu, PROTECTION_PLAIN);
+      return;
+    }
+    short plainLength = isOutgoingActive() ? context[CONTEXT_REMAINING] : (short) 0;
+    // At most16 padding bytes,16 MAC bytes and2 status bytes; covers S8 and S16.
+    if (plainLength < 0 || plainLength > (short) (MAX_SCP_RESPONSE - 34)) {
+      abort();
+      channel.resetSecurity();
+      ISOException.throwIt(ISO7816.SW_FILE_FULL);
+    }
+    if (scpResponse == null) {
+      scpResponse = JCSystem.makeTransientByteArray(MAX_SCP_RESPONSE, JCSystem.CLEAR_ON_DESELECT);
+    }
+    // Global-array references cannot survive this method or be stored in fields (JC RE6.2.2).
+    short workspaceLength = (short) (plainLength + 34);
+    boolean useApdu = (short) (workspaceLength + 5) <= apdu.getBuffer().length;
+    short globalOffset = useApdu ? (short) 5 : (short) 0;
+    byte[] global = useApdu ? apdu.getBuffer()
+        : (byte[]) JCSystem.makeGlobalArray(JCSystem.ARRAY_TYPE_BYTE, workspaceLength);
+    if (plainLength != 0) {
+      Util.arrayCopyNonAtomic((byte[]) dataPtr[0], context[CONTEXT_OFFSET], global, globalOffset, plainLength);
+    }
+    Util.setShort(global, (short) (globalOffset + plainLength), sw);
+    short wrapped = channel.wrap(global, globalOffset, (short) (plainLength + 2));
+    if (wrapped < 2 || wrapped > MAX_SCP_RESPONSE
+        || Util.getShort(global, (short) (globalOffset + wrapped - 2)) != sw) {
+      channel.resetSecurity();
+      abort();
+      ISOException.throwIt(ISO7816.SW_WRONG_DATA);
+    }
+    if (!isOutgoingActive()) {
+      // A command-chain acknowledgement must not reset the pending incoming write.
+      apdu.setOutgoing();
+      apdu.setOutgoingLength((short) (wrapped - 2));
+      apdu.sendBytesLong(global, globalOffset, (short) (wrapped - 2));
+      ISOException.throwIt(sw);
+    }
+    // Reset first because the preceding outgoing buffer may itself be the private SCP buffer.
+    reset();
+    Util.arrayCopyNonAtomic(global, globalOffset, scpResponse, (short) 0, (short) (wrapped - 2));
+    setOutgoing(scpResponse, (short) 0, (short) (wrapped - 2), true);
+    context[CONTEXT_RESPONSE_SW] = sw;
+    processOutgoing(apdu, PROTECTION_SCP);
+  }
+
+  boolean isScpResponseActive() {
+    return isOutgoingActive() && scpResponse != null && dataPtr[0] == scpResponse;
+  }
+
   void processOutgoingSecure(APDU apdu, PIVSecureMessaging secureMessaging, byte[] buffer, short sw)
       throws ISOException {
 
@@ -567,8 +630,9 @@ final class ChainBuffer {
 
   private short outgoingStatusWord() {
     if (context[CONTEXT_REMAINING] == (short) 0) {
+      short sw = context[CONTEXT_RESPONSE_SW];
       reset();
-      return ISO7816.SW_NO_ERROR;
+      return sw;
     }
     return bytesRemainingStatusWord(context[CONTEXT_REMAINING]);
   }
