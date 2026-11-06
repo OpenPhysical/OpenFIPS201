@@ -3,7 +3,7 @@
 #
 # Usage:
 #   tools/provision-icam.sh /path/to/46_Golden_FIPS_201-2_PIV
-#   tools/provision-icam.sh /path/to/46_Golden_FIPS_201-2_PIV zmq:tcp://127.0.0.1:5555
+#   tools/provision-icam.sh /path/to/46_Golden_FIPS_201-2_PIV signalr:https://localhost:5555/openphysical/messaging
 #   CAP=build/matrix/standard-CS2-attestation/bin/OpenFIPS201-....cap tools/provision-icam.sh ...
 #
 # Prerequisites:
@@ -20,7 +20,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ICAM_DIR="${1:-}"
-TARGET="${2:-zmq:tcp://127.0.0.1:5555}"
+TARGET="${2:-signalr:https://localhost:5555/openphysical/messaging}"
 SCP_KEY="${SCP_KEY:-404142434445464748494A4B4C4D4E4F}"
 
 if [[ -z "${ICAM_DIR}" ]]; then
@@ -29,7 +29,7 @@ Usage: $0 <icam-card-folder> [target]
 
   icam-card-folder  Path to a GSA ICAM card-builder directory, e.g.
                     .../ICAM_Card_Objects/46_Golden_FIPS_201-2_PIV
-  target            zmq:tcp://host:port (default) or pcsc:<reader>
+  target            signalr:https://host:port/openphysical/messaging (default) or pcsc:<reader>
 
 Environment:
   CAP       Path to OpenFIPS201 .cap (used for GP install metadata; default: newest under build/)

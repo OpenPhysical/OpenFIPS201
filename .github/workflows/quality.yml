@@ -3,6 +3,12 @@ name: quality
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      openphysical_net_revision:
+        description: Published full OpenPhysical.Net commit containing the coordinated emulator host.
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -45,9 +51,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@v6
+      - name: Build coordinated SignalR emulator relay
+        uses: ./.github/actions/bootstrap-emulator
         with:
-          python-version: "3.12"
+          net-revision: ${{ inputs.openphysical_net_revision || vars.OPENPHYSICAL_NET_REVISION }}
+          net-read-token: ${{ secrets.OPENPHYSICAL_NET_READ_TOKEN }}
 
       - name: Install vector validation dependency
         run: python -m pip install cryptography
@@ -106,6 +114,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+
+      - name: Build coordinated SignalR emulator relay
+        uses: ./.github/actions/bootstrap-emulator
+        with:
+          net-revision: ${{ inputs.openphysical_net_revision || vars.OPENPHYSICAL_NET_REVISION }}
+          net-read-token: ${{ secrets.OPENPHYSICAL_NET_READ_TOKEN }}
 
       - uses: actions/setup-java@v6
         with:

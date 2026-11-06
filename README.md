@@ -39,7 +39,7 @@ The OpenPhysical fork adds and changes the following applet behavior, tooling, a
   meters issuance against a root-signed quota, signs the F9 certificate, and keeps a hash-chained
   audit ledger
 - VCI secure messaging with OPACITY CS2 or CS7 selected when the CAP is built
-- VCI host provisioning, CVC handling, pairing policy, secure-messaging probes, and a ZeroMQ
+- VCI host provisioning, CVC handling, pairing policy, secure-messaging probes, and a SignalR
   emulator bridge
 - CS2 and CS7 known-answer vectors for OPACITY, key derivation, command and response MACs,
   encryption, counters, and response chaining
@@ -299,7 +299,7 @@ ant -f build/build.xml test-all
 ```
 
 This target covers standard and FIPS profiles, CS2 and CS7, and attestation enabled and disabled,
-then runs the ZeroMQ bridge test, `test-sam` with slow tests, and `test-host`.
+then runs the SignalR bridge test, `test-sam` with slow tests, and `test-host`.
 
 `ant -f build/build.xml coverage` (a separate CI job) measures JaCoCo coverage for three profiles
 that together compile every preprocessor branch (standard CS2 with attestation, standard CS7

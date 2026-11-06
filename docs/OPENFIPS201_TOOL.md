@@ -19,7 +19,7 @@ Card and SAM targets are explicit:
 
 ```text
 pcsc:<reader name fragment>
-zmq:<endpoint>
+signalr:<endpoint>
 ```
 
 A reader fragment must match exactly one reader name, or one reader name exactly; an ambiguous
@@ -77,8 +77,8 @@ A producer has one of two custody tiers, recorded as `custody` in `producer.json
 
 | Tier          | Setup                         | Keys                                   | Card and SAM targets |
 | ------------- | ----------------------------- | -------------------------------------- | -------------------- |
-| `pkcs11`      | `--pkcs11-module` (HSM)       | on a token initialized with vendor tools; PIN never stored by the tool | `pcsc:` and `zmq:` |
-| `softhsm-dev` | `--dev-softhsm`               | SoftHSM2 file token under the OpenFIPS201 home, user PIN in `pkcs11.pin` | `zmq:` only, unless `card produce --allow-dev-custody` |
+| `pkcs11`      | `--pkcs11-module` (HSM)       | on a token initialized with vendor tools; PIN never stored by the tool | `pcsc:` and `signalr:` |
+| `softhsm-dev` | `--dev-softhsm`               | SoftHSM2 file token under the OpenFIPS201 home, user PIN in `pkcs11.pin` | `signalr:` only, unless `card produce --allow-dev-custody` |
 
 - With `pkcs11`, the token must already exist and have a user PIN; setup refuses to initialize it.
   The PIN comes from `--pkcs11-pin-env`, `--pkcs11-pin-file` or a no-echo prompt, and the chosen
@@ -110,7 +110,7 @@ Every secret input has at most one of three forms:
 
 | Form           | Example                      | Notes                                                  |
 | -------------- | ---------------------------- | ------------------------------------------------------ |
-| literal        | `--stock-scp-key HEX`        | visible in the process table; **refused for `pcsc:` targets**, accepted for `zmq:` |
+| literal        | `--stock-scp-key HEX`        | visible in the process table; **refused for `pcsc:` targets**, accepted for `signalr:` |
 | environment    | `--stock-scp-key-env NAME`   | reads the named variable                               |
 | owner-only file| `--stock-scp-key-file PATH`  | regular file, owned by the user, no group/other bits   |
 
@@ -317,7 +317,7 @@ ant -f build/build.xml openfips201-tool -Dargs='sam personalize \
 | `--sam-validity-days` | SAM certificate validity (default 3650)                                |
 | `--f9-validity-days`  | F9 certificate validity requested per card (default 3650), capped by the SAM certificate |
 | `--install`, `--sam-cap` | install the SAM instance first, loading the CAP if given            |
-| `--sam-stock-key-env`, `--sam-stock-key-file` | the SAM's stock SCP03 key; required for `pcsc:`, a `zmq:` SAM defaults to the GlobalPlatform test key |
+| `--sam-stock-key-env`, `--sam-stock-key-file` | the SAM's stock SCP03 key; required for `pcsc:`, a `signalr:` SAM defaults to the GlobalPlatform test key |
 | `--yes`               | required for a `pcsc:` SAM                                             |
 
 One online step with the root token and the SAM, never a card:
@@ -723,14 +723,36 @@ SPKI, the expected OPID and the expected build, CAP and CPLC hashes. Exit `0` va
 
 ## Emulator
 
+The emulator connects outbound to `OpenPhysical.Emulator.Host`, a loopback-only
+ASP.NET Core HTTPS fixture relay. Build that host in the adjacent .NET repository
+before running `ant -f build/build.xml test-signalr-integration` with JDK 17. The
+Java integration fixture creates isolated TLS certificates, distinct random device
+and controller credentials, identities and relay processes, then removes them on
+shutdown. The .NET emulator test fixture performs the equivalent setup.
+
+For a manually managed fixture, set `OPENPHYSICAL_EMULATOR_URL` to the HTTPS origin,
+`OPENPHYSICAL_EMULATOR_SERVER_CERT` to its trusted DER/PEM server certificate, and
+provide the `OPENPHYSICAL_EMULATOR_` settings `DEVICE_TOKEN`, `CONTROLLER_TOKEN`,
+`ORGANIZATION_ID`, `JOB_ID`, `READER_ID`, `CARD_INSTANCE_ID`, `STATION_ID`,
+`DEVICE_STATION_ID`, and `ACTOR_ID`. Tokens are distinct random values of at least
+32 characters; identifiers are nonempty UUIDs. Configure the host's Kestrel default
+PFX certificate path/password through standard ASP.NET Core environment settings.
+Credentials stay in environment/configuration and never appear in endpoint URLs.
+Java validates the configured certificate and hostname; no TLS bypass is enabled.
+The controller can read authenticated `GET /emulator` metadata and presence without
+acquiring or resetting the card session. This fixture authority is not production
+operator authentication.
+
+After starting the relay, connect the selected Java emulator:
+
 ```sh
-ant -f build/build.xml openfips201-tool -Dargs='emulator serve --endpoint tcp://127.0.0.1:5555 --applet piv'
-ant -f build/build.xml openfips201-tool -Dargs='emulator serve --endpoint tcp://127.0.0.1:5556 --applet sam'
+ant -f build/build.xml openfips201-tool -Dargs='emulator serve --endpoint https://localhost:5555/openphysical/messaging --applet piv'
+ant -f build/build.xml openfips201-tool -Dargs='emulator serve --endpoint https://localhost:5556/openphysical/messaging --applet sam'
 ```
 
 `--applet` registers the PIV applet (`piv`, default) or the Issuer SAM (`sam`). The emulator starts
 as stock: the class is registered but no instance is installed. `card produce` installs the PIV
-applet without loading a CAP on `zmq:` targets; `sam personalize --install` installs the SAM. The
+applet without loading a CAP on `signalr:` targets; `sam personalize --install` installs the SAM. The
 emulator uses the GlobalPlatform test SCP03 key unless `--scp03-key` is given. A full issuance needs
 two emulators, one per applet.
 

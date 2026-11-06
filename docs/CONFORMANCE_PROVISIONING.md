@@ -53,12 +53,12 @@ Build tooling:
 ant -f build/build.xml tool-compile
 ```
 
-Start the ZeroMQ emulator (registers the applet class and serves APDUs):
+Start the SignalR emulator (registers the applet class and serves APDUs):
 
 ```bash
 java -cp "build/tool-bin:tools/jcard-v26.08.10.jar:build/lib/*" \
   dev.mistial.tools.openfips201.OpenFips201Tool \
-  emulator serve --endpoint tcp://127.0.0.1:5555
+  emulator serve --endpoint https://localhost:5555/openphysical/messaging
 ```
 
 Install + provision from ICAM card 46 (the helper script runs GP install with
@@ -73,14 +73,14 @@ CAP=build/matrix/standard-CS2-attestation/bin/OpenFIPS201-*.cap
 java -cp "build/tool-bin:tools/jcard-v26.08.10.jar:build/lib/*" \
   dev.mistial.tools.openfips201.OpenFips201Tool \
   applet install --cap "$CAP" --skip-load \
-  --target zmq:tcp://127.0.0.1:5555 \
+  --target signalr:https://localhost:5555/openphysical/messaging \
   --scp-key 404142434445464748494A4B4C4D4E4F
 
 java -cp "build/tool-bin:tools/jcard-v26.08.10.jar:build/lib/*" \
   dev.mistial.tools.openfips201.OpenFips201Tool \
   provision \
   --icam /path/to/.../46_Golden_FIPS_201-2_PIV \
-  --target zmq:tcp://127.0.0.1:5555
+  --target signalr:https://localhost:5555/openphysical/messaging
 ```
 
 Verified end-to-end against card 46 on a standard-profile CAP: 11 objects + 4 RSA-2048 keys
@@ -115,7 +115,7 @@ harness use this overload, so they generate `9A`/`9C` on the card for FIPS-profi
 for standard CAPs, and report how many keys were imported and how many generated.
 
 For cards with distinct SCP03 ENC, MAC, and DEK keys, pass the complete split key set. Literal hex
-keys are accepted for `zmq:` targets only; a `pcsc:` target takes each key from an environment
+keys are accepted for `signalr:` targets only; a `pcsc:` target takes each key from an environment
 variable or an owner-only file:
 
 ```bash
@@ -168,7 +168,7 @@ the purpose chosen from the card's FASC-N by the same rule.
 After provisioning:
 
 ```bash
-export OPENFIPS201_EMULATOR_ENDPOINT=tcp://127.0.0.1:5555
+export OPENFIPS201_EMULATOR_ENDPOINT=https://localhost:5555/openphysical/messaging
 # run CCT / cardlib smoke against reader name "OpenFIPS201 Emulator"
 ```
 
