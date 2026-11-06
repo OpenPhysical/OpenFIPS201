@@ -29,13 +29,13 @@ class ProduceOptions {
   @Option(names = "--batch", required = true)
   String batch;
 
-  @Option(names = "--target", description = "Card reader: pcsc:<reader> or zmq:<endpoint>.")
+  @Option(names = "--target", description = "Card reader: pcsc:<reader> or signalr:<endpoint>.")
   String target;
 
   @Option(
       names = "--sam",
       required = true,
-      description = "Issuer SAM reader: pcsc:<reader> or zmq:<endpoint>.")
+      description = "Issuer SAM reader: pcsc:<reader> or signalr:<endpoint>.")
   String sam;
 
   @Option(names = "--cap", description = "OpenFIPS201 CAP with attestation enabled.")
@@ -71,7 +71,7 @@ class ProduceOptions {
     }
     SecretSource.of(StockKeyOptions.OPTION, stockKey.literal, stockKey.env, stockKey.file)
         .refuseLiteralFor(target);
-    if (!target.startsWith("zmq:") && !yes) {
+    if (!target.startsWith("signalr:") && !yes) {
       throw new IllegalArgumentException("card produce requires --yes for a pcsc: target");
     }
     byte[] key = stockKey.keyOrPrompt(target, "Stock SCP03 master key");

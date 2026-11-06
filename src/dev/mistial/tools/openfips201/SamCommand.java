@@ -81,7 +81,7 @@ final class SamCommand implements Callable<Integer> {
     @Option(names = "--batch", required = true, description = "Batch number 0..9999.")
     int batch;
 
-    @Option(names = "--sam", required = true, description = "SAM reader: pcsc: or zmq:.")
+    @Option(names = "--sam", required = true, description = "SAM reader: pcsc: or signalr:.")
     String sam;
 
     @Option(
@@ -124,13 +124,13 @@ final class SamCommand implements Callable<Integer> {
       if (samCap != null && !install) {
         throw new IllegalArgumentException("--sam-cap requires --install");
       }
-      if (!sam.startsWith("zmq:") && !yes) {
+      if (!sam.startsWith("signalr:") && !yes) {
         throw new IllegalArgumentException("sam personalize requires --yes for a pcsc: SAM");
       }
       byte[] stockKey =
           SecretSource.of("--sam-stock-key", null, samStockKeyEnv, samStockKeyFile).hex();
       if (stockKey == null) {
-        if (!sam.startsWith("zmq:")) {
+        if (!sam.startsWith("signalr:")) {
           throw new IllegalArgumentException(
               "--sam-stock-key-env or --sam-stock-key-file is required for a pcsc: SAM");
         }
@@ -191,7 +191,7 @@ final class SamCommand implements Callable<Integer> {
 
     @Override
     public Integer call() throws Exception {
-      if (!sam.startsWith("zmq:") && !yes) {
+      if (!sam.startsWith("signalr:") && !yes) {
         throw new IllegalArgumentException("sam receive requires --yes for a pcsc: SAM");
       }
       byte[] pin = operatorPin.pin();

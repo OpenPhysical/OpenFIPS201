@@ -51,8 +51,8 @@ import pro.javacard.gp.keys.PlaintextKeys;
 /**
  * The full issuer workflow on jCardEngine with two stations on SoftHSM2 tokens of their own, each
  * in its own {@code openfips201.home}: the root station (root CA, IIN FF1 key, registry)
- * personalizes an Issuer SAM on one ZeroMQ reader; the production station (card master key, station
- * handoff key, public root.pem only) receives it and produces stock cards on another.
+ * personalizes an Issuer SAM on one SignalR reader; the production station (card master key,
+ * station handoff key, public root.pem only) receives it and produces stock cards on another.
  */
 @Tag("issuance-e2e")
 @Tag("softhsm")
@@ -215,7 +215,7 @@ class OpenFIPS201IssuanceEndToEndTest {
     Path stock = secret("stock.key", bed.stockKey);
     Path pin =
         secret("operator.pin", new String(EmulatorBed.OPERATOR_PIN, StandardCharsets.US_ASCII));
-    String sam = "zmq:" + bed.sam.endpoint();
+    String sam = "signalr:" + bed.sam.endpoint();
     assertEquals(
         0,
         cli(
@@ -226,7 +226,7 @@ class OpenFIPS201IssuanceEndToEndTest {
             "--batch",
             bed.batch,
             "--target",
-            "zmq:" + bed.card.endpoint(),
+            "signalr:" + bed.card.endpoint(),
             "--sam",
             sam,
             "--cap",
@@ -434,7 +434,7 @@ class OpenFIPS201IssuanceEndToEndTest {
             "--batch",
             bed.batch,
             "--sam",
-            "zmq:" + bed.sam.endpoint(),
+            "signalr:" + bed.sam.endpoint(),
             "--opid",
             first.record.sam.opid,
             "--operator-pin-file",
@@ -484,7 +484,7 @@ class OpenFIPS201IssuanceEndToEndTest {
             "--batch",
             bed.batch,
             "--sam",
-            "zmq:" + bed.sam.endpoint()),
+            "signalr:" + bed.sam.endpoint()),
         lastError);
     IssuanceLedger.Report report = verifyLedger();
     assertTrue(report.valid(), report.problems.toString());
@@ -579,7 +579,7 @@ class OpenFIPS201IssuanceEndToEndTest {
 
     Path request = temp.resolve("topup-request.json");
     Path authorization = temp.resolve("topup-authorization.json");
-    String sam = "zmq:" + bed.sam.endpoint();
+    String sam = "signalr:" + bed.sam.endpoint();
     assertEquals(
         0,
         cli(
@@ -666,7 +666,7 @@ class OpenFIPS201IssuanceEndToEndTest {
     bed(5);
     personalize();
     assertEquals(0, produce().exitCode);
-    String sam = "zmq:" + bed.sam.endpoint();
+    String sam = "signalr:" + bed.sam.endpoint();
     Path pin = secret("close.pin", new String(EmulatorBed.OPERATOR_PIN, StandardCharsets.US_ASCII));
     String[] close = {
       "batch",

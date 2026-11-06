@@ -39,16 +39,14 @@ public final class CardTarget implements CardConnectionFactory {
     if (target.startsWith("pcsc:")) {
       return new CardTarget("pcsc", target.substring(5), timeoutMs);
     }
-    if (target.startsWith("zmq:")) {
-      return new CardTarget("zmq", target.substring(4), timeoutMs);
+    if (target.startsWith("signalr:")) {
+      return new CardTarget("signalr", target.substring(8), timeoutMs);
     }
-    throw new IllegalArgumentException("--target must start with pcsc: or zmq:");
+    throw new IllegalArgumentException("--target must start with pcsc: or signalr:");
   }
 
   public BIBO openBibo() throws Exception {
-    if ("zmq".equals(scheme)) {
-      return new ZmqBibo(value, timeoutMs);
-    }
+    if ("signalr".equals(scheme)) return new SignalRBibo(value, timeoutMs);
     CardTerminal terminal = selectTerminal(value);
     Card card = terminal.connect("*");
     resolvedReader = terminal.getName();
@@ -64,8 +62,8 @@ public final class CardTarget implements CardConnectionFactory {
     return CardTransport.own(openBibo());
   }
 
-  public boolean isZmq() {
-    return "zmq".equals(scheme);
+  public boolean isEmulator() {
+    return "signalr".equals(scheme);
   }
 
   public String displayName() {
@@ -85,11 +83,11 @@ public final class CardTarget implements CardConnectionFactory {
 
   /**
    * Returns the PC/SC reader name this target resolves to, or {@link #displayName()} for a {@code
-   * zmq:} target. After {@link #openBibo()} it is the reader that was connected; before, the
+   * signalr:} target. After {@link #openBibo()} it is the reader that was connected; before, the
    * readers are enumerated and selected under the same rules.
    */
   public String resolvedName() throws Exception {
-    if ("zmq".equals(scheme)) {
+    if (isEmulator()) {
       return displayName();
     }
     String resolved = resolvedReader;

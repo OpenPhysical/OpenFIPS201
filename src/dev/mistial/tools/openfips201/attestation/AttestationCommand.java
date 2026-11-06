@@ -81,7 +81,9 @@ public final class AttestationCommand implements Callable<Integer> {
             "Read the leaf (00 F9 <slot> 00) and the F9 certificate (00 F9 F9 00) from the card.")
     boolean fromCard;
 
-    @Option(names = "--target", description = "With --from-card: pcsc:<reader> or zmq:<endpoint>.")
+    @Option(
+        names = "--target",
+        description = "With --from-card: pcsc:<reader> or signalr:<endpoint>.")
     String target;
 
     @Option(names = "--slot", description = "With --from-card: key reference in hex, e.g. 9A.")

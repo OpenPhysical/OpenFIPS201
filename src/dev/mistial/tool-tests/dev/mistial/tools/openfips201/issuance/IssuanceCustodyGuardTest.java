@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
  */
 class IssuanceCustodyGuardTest {
   private static final CardTarget PCSC = CardTarget.parse("pcsc:Reader 0");
-  private static final CardTarget ZMQ = CardTarget.parse("zmq:tcp://127.0.0.1:5555");
+  private static final CardTarget ZMQ = CardTarget.parse("signalr:tcp://127.0.0.1:5555");
 
   private static IssuanceTestKeys.LocalRoot root(boolean development) {
     IssuanceTestKeys.LocalRoot root = new IssuanceTestKeys.LocalRoot();

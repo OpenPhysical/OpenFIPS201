@@ -59,8 +59,9 @@ class CardTargetTest {
   }
 
   @Test
-  void zmqResolvedNameIsTheEndpoint() throws Exception {
-    assertEquals("zmq:tcp://127.0.0.1:1", CardTarget.parse("zmq:tcp://127.0.0.1:1").resolvedName());
+  void signalRResolvedNameIsTheEndpoint() throws Exception {
+    assertEquals(
+        "signalr:tcp://127.0.0.1:1", CardTarget.parse("signalr:tcp://127.0.0.1:1").resolvedName());
   }
 
   private static final class NamedTerminal extends CardTerminal {

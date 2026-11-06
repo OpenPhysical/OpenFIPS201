@@ -42,7 +42,7 @@ public final class CardKeyRollService {
   }
 
   public Result roll(Request request) throws Exception {
-    if (!request.yes && !request.target.isZmq()) {
+    if (!request.yes && !request.target.isEmulator()) {
       throw new IllegalArgumentException("gp keys keyroll requires --yes for physical cards");
     }
     byte[] kdd =

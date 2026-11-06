@@ -196,8 +196,8 @@ final class SoftBatch {
             .toLowerCase(java.util.Locale.ROOT));
     inputs.cap = new CapInfo(Paths.get("test.cap"), CAP_SHA256, "00", properties);
     inputs.keyDeriver = custody.keyDeriver();
-    inputs.target = "zmq:card";
-    inputs.samTarget = "zmq:sam";
+    inputs.target = "signalr:card";
+    inputs.samTarget = "signalr:sam";
     inputs.custody = "test";
     return inputs;
   }

@@ -15,7 +15,7 @@ import dev.mistial.tools.openfips201.common.CardTransport;
 import dev.mistial.tools.openfips201.common.GlobalPlatformSession;
 import dev.mistial.tools.openfips201.common.HexUtil;
 import dev.mistial.tools.openfips201.common.ScpConfig;
-import dev.mistial.tools.openfips201.emulator.ZmqEmulatorFixture;
+import dev.mistial.tools.openfips201.emulator.SignalREmulatorFixture;
 import dev.mistial.tools.openfips201.provisioning.ConformanceProvisioner;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
@@ -46,7 +46,8 @@ class ProvisionCommandBuildKeySourceTest {
   void provisionFollowsTheAppletBuild() throws Exception {
     Assumptions.assumeTrue(Files.isDirectory(ICAM_46), "ICAM card 46 not present");
     boolean fips = Boolean.getBoolean("fips.mode");
-    try (ZmqEmulatorFixture fixture = ZmqEmulatorFixture.start(PlaintextKeys.DEFAULT_KEY())) {
+    try (SignalREmulatorFixture fixture =
+        SignalREmulatorFixture.start(PlaintextKeys.DEFAULT_KEY())) {
       CardTarget target = fixture.target();
       try (CardTransport transport = target.openTransport();
           GlobalPlatformSession isd =

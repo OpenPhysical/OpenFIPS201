@@ -82,7 +82,7 @@ class OpenFIPS201UnifiedToolTest {
     assertNotEquals(
         0,
         missingSam.execute(
-            "cardstock", "prepare", "--producer", "p", "--batch", "b", "--target", "zmq:x"));
+            "cardstock", "prepare", "--producer", "p", "--batch", "b", "--target", "signalr:x"));
     assertTrue(new String(err.toByteArray(), StandardCharsets.UTF_8).contains("--sam"));
   }
 
@@ -171,7 +171,7 @@ class OpenFIPS201UnifiedToolTest {
     assertTrue(!failure.getMessage().contains(KEY_A));
 
     ProvisionCommand emulator = new ProvisionCommand();
-    emulator.target = "zmq:tcp://127.0.0.1:5555";
+    emulator.target = "signalr:tcp://127.0.0.1:5555";
     emulator.scpKey = KEY_A;
     assertArrayEquals(HexUtil.parse(KEY_A), emulator.scp().encKey);
   }
@@ -354,9 +354,9 @@ class OpenFIPS201UnifiedToolTest {
     String input =
         "bigcorp_01\n"
             + "batch_001\n"
-            + "zmq\n"
+            + "signalr\n"
             + "tcp://127.0.0.1:35963\n"
-            + "zmq\n"
+            + "signalr\n"
             + "tcp://127.0.0.1:35964\n";
     ByteArrayOutputStream out = new ByteArrayOutputStream();
 
@@ -371,8 +371,8 @@ class OpenFIPS201UnifiedToolTest {
     String text = new String(out.toByteArray(), StandardCharsets.UTF_8);
     assertTrue(text.contains("openfips201 card produce"), text);
     assertTrue(text.contains("--producer bigcorp_01"));
-    assertTrue(text.contains("--target zmq:tcp://127.0.0.1:35963"));
-    assertTrue(text.contains("--sam zmq:tcp://127.0.0.1:35964"));
+    assertTrue(text.contains("--target signalr:tcp://127.0.0.1:35963"));
+    assertTrue(text.contains("--sam signalr:tcp://127.0.0.1:35964"));
     assertTrue(!text.contains("ephemeral"), "no ephemeral signer exists");
   }
 
@@ -395,7 +395,8 @@ class OpenFIPS201UnifiedToolTest {
     assertThrows(IllegalArgumentException.class, () -> CardTarget.parse("Reader 1"));
     assertEquals("pcsc:Reader 1", CardTarget.parse("pcsc:Reader 1").displayName());
     assertEquals(
-        "zmq:tcp://127.0.0.1:5555", CardTarget.parse("zmq:tcp://127.0.0.1:5555").displayName());
+        "signalr:tcp://127.0.0.1:5555",
+        CardTarget.parse("signalr:tcp://127.0.0.1:5555").displayName());
   }
 
   @Test

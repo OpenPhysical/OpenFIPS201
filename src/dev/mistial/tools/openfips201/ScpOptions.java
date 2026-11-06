@@ -17,7 +17,7 @@ class ScpOptions {
   @Option(
       names = "--target",
       required = true,
-      description = "Card target: pcsc:<reader-filter> or zmq:<endpoint>.")
+      description = "Card target: pcsc:<reader-filter> or signalr:<endpoint>.")
   String target;
 
   @Option(
@@ -34,7 +34,7 @@ class ScpOptions {
 
   @Option(
       names = "--scp-key",
-      description = "Shared ENC, MAC, and DEK key in hexadecimal (zmq: targets only).")
+      description = "Shared ENC, MAC, and DEK key in hexadecimal (signalr: targets only).")
   String scpKey;
 
   @Option(names = "--scp-key-env", description = "Environment variable holding the shared key.")
@@ -43,7 +43,7 @@ class ScpOptions {
   @Option(names = "--scp-key-file", description = "Owner-only file holding the shared key.")
   String scpKeyFile;
 
-  @Option(names = "--scp-enc-key", description = "ENC key in hexadecimal (zmq: targets only).")
+  @Option(names = "--scp-enc-key", description = "ENC key in hexadecimal (signalr: targets only).")
   String scpEncKey;
 
   @Option(names = "--scp-enc-key-env", description = "Environment variable holding the ENC key.")
@@ -52,7 +52,7 @@ class ScpOptions {
   @Option(names = "--scp-enc-key-file", description = "Owner-only file holding the ENC key.")
   String scpEncKeyFile;
 
-  @Option(names = "--scp-mac-key", description = "MAC key in hexadecimal (zmq: targets only).")
+  @Option(names = "--scp-mac-key", description = "MAC key in hexadecimal (signalr: targets only).")
   String scpMacKey;
 
   @Option(names = "--scp-mac-key-env", description = "Environment variable holding the MAC key.")
@@ -61,7 +61,7 @@ class ScpOptions {
   @Option(names = "--scp-mac-key-file", description = "Owner-only file holding the MAC key.")
   String scpMacKeyFile;
 
-  @Option(names = "--scp-dek-key", description = "DEK key in hexadecimal (zmq: targets only).")
+  @Option(names = "--scp-dek-key", description = "DEK key in hexadecimal (signalr: targets only).")
   String scpDekKey;
 
   @Option(names = "--scp-dek-key-env", description = "Environment variable holding the DEK key.")

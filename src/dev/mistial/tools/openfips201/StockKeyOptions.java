@@ -13,13 +13,15 @@ import java.util.Arrays;
 import picocli.CommandLine.Option;
 
 /**
- * Stock SCP master key options: a literal ({@code zmq:} targets only), an environment variable, or
- * an owner-only file (see {@link SecretSource}).
+ * Stock SCP master key options: a literal ({@code signalr:} targets only), an environment variable,
+ * or an owner-only file (see {@link SecretSource}).
  */
 class StockKeyOptions {
   static final String OPTION = "--stock-scp-key";
 
-  @Option(names = OPTION, description = "Stock SCP master key in hexadecimal (zmq: targets only).")
+  @Option(
+      names = OPTION,
+      description = "Stock SCP master key in hexadecimal (signalr: targets only).")
   String literal;
 
   @Option(

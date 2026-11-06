@@ -189,7 +189,7 @@ public final class IssuanceService {
     inputs.root = custody.rootCertificate();
     inputs.samCertificate = samCertificate;
     inputs.cap = cap;
-    inputs.capLoaded = !request.target.isZmq();
+    inputs.capLoaded = !request.target.isEmulator();
     inputs.keyDeriver = custody.keyDeriver();
     inputs.target = request.target.displayName();
     inputs.samTarget = request.sam.displayName();
@@ -473,7 +473,7 @@ public final class IssuanceService {
 
   /** Development custody (SoftHSM) never issues to a physical card unless explicitly allowed. */
   static void requireCustody(Custody custody, CardTarget target, boolean allow) {
-    if (custody.isDevelopment() && !target.isZmq() && !allow) {
+    if (custody.isDevelopment() && !target.isEmulator() && !allow) {
       throw new IllegalArgumentException(
           "The producer uses development custody (softhsm-dev); refusing a pcsc: target without"
               + " --allow-dev-custody");
@@ -482,7 +482,7 @@ public final class IssuanceService {
 
   /** Development root custody personalizes only emulated SAMs. */
   static void requireRootCustody(RootKeys keys, CardTarget target) {
-    if (keys.isDevelopment() && !target.isZmq()) {
+    if (keys.isDevelopment() && !target.isEmulator()) {
       throw new IllegalArgumentException(
           "The root uses development custody (softhsm-dev); refusing a pcsc: SAM");
     }

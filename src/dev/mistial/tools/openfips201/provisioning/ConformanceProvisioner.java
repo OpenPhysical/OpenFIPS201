@@ -115,7 +115,7 @@ public final class ConformanceProvisioner {
   /**
    * Opens SCP03 against the PIV AID on {@code target} and applies {@code pkg}.
    *
-   * @param target card or {@code zmq:} endpoint
+   * @param target card or {@code signalr:} endpoint
    * @param scp SCP configuration (defaults to the GlobalPlatform test key when null)
    * @param pkg package produced by {@link IcamCardFolder} or another loader
    * @param log optional progress stream (may be null)

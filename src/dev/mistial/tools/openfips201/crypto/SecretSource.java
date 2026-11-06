@@ -26,8 +26,8 @@ import java.util.Arrays;
  *
  * <p>Contract: at most one form may be given. A literal value on the command line is visible in the
  * process table and shell history, so it is refused for PC/SC targets ({@link
- * #refuseLiteralFor(String)}); the emulator ({@code zmq:}) still accepts it. A {@code -file} must
- * be a regular file owned by the current user with no group or other permission bits ({@link
+ * #refuseLiteralFor(String)}); the emulator ({@code signalr:}) still accepts it. A {@code -file}
+ * must be a regular file owned by the current user with no group or other permission bits ({@link
  * SecureFiles#requireOwnerOnly(Path)}). With no form given, {@link #charsOrPrompt(String)} reads
  * the secret from the console without echo. Every returned array is owned by the caller, which
  * wipes it after use.

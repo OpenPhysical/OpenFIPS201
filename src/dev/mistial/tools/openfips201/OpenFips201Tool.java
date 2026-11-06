@@ -12,7 +12,6 @@ import dev.mistial.tools.openfips201.common.HexUtil;
 import dev.mistial.tools.openfips201.common.ScpConfig;
 import dev.mistial.tools.openfips201.crypto.PemFiles;
 import dev.mistial.tools.openfips201.crypto.SecretSource;
-import dev.mistial.tools.openfips201.emulator.ZmqApduServer;
 import dev.mistial.tools.openfips201.gp.CardDiversificationDataService;
 import dev.mistial.tools.openfips201.gp.CardKeyPreflightService;
 import dev.mistial.tools.openfips201.gp.CardKeyRollService;
@@ -984,7 +983,7 @@ public final class OpenFips201Tool implements Callable<Integer> {
       out.println("Issuer SAM reader");
       produce.sam = promptTarget(in, out);
 
-      boolean physical = !produce.target.startsWith("zmq:");
+      boolean physical = !produce.target.startsWith("signalr:");
       produce.yes = !physical;
       if (physical) {
         produce.yes = confirm(in, out, "This will mutate a physical card. Continue");
@@ -1033,10 +1032,12 @@ public final class OpenFips201Tool implements Callable<Integer> {
   }
 
   private static String promptTarget(BufferedReader in, PrintStream out) throws Exception {
-    String mode = promptChoice(in, out, "Target type", new String[] {"pcsc", "zmq"}, "pcsc");
-    if ("zmq".equals(mode)) {
-      String endpoint = promptOptional(in, out, "ZeroMQ endpoint", ZmqApduServer.DEFAULT_ENDPOINT);
-      return "zmq:" + endpoint;
+    String mode = promptChoice(in, out, "Target type", new String[] {"pcsc", "signalr"}, "pcsc");
+    if ("signalr".equals(mode)) {
+      String endpoint =
+          promptOptional(
+              in, out, "SignalR endpoint", "https://localhost:5555/openphysical/messaging");
+      return "signalr:" + endpoint;
     }
     String reader = promptOptional(in, out, "PC/SC reader name filter", "");
     return "pcsc:" + reader;

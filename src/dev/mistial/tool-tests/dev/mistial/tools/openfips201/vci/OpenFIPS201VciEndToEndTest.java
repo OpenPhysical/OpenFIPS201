@@ -14,8 +14,8 @@ import dev.mistial.tools.openfips201.common.CardTarget;
 import dev.mistial.tools.openfips201.common.GlobalPlatformSession;
 import dev.mistial.tools.openfips201.common.HexUtil;
 import dev.mistial.tools.openfips201.common.ScpConfig;
-import dev.mistial.tools.openfips201.common.ZmqBibo;
-import dev.mistial.tools.openfips201.emulator.ZmqEmulatorFixture;
+import dev.mistial.tools.openfips201.common.SignalRBibo;
+import dev.mistial.tools.openfips201.emulator.SignalREmulatorFixture;
 import dev.mistial.tools.openfips201.provisioning.ConformancePackage;
 import dev.mistial.tools.openfips201.provisioning.ConformanceProvisioner;
 import java.math.BigInteger;
@@ -37,7 +37,7 @@ import pro.javacard.gp.keys.PlaintextKeys;
 
 /**
  * End-to-end PIV VCI tests: provisions the emulated card and drives live OPACITY + SM sessions
- * through ZeroMQ, covering happy-path probe and pairing/PIN negatives over secure messaging.
+ * through SignalR, covering happy-path probe and pairing/PIN negatives over secure messaging.
  *
  * <p>Aligned with NIST SP 800-73-5 Part 1 Section 5.5 (VCI), Part 2 Section 4.1 (OPACITY) and
  * Section 3.2.1 (VERIFY / pairing code).
@@ -49,12 +49,12 @@ class OpenFIPS201VciEndToEndTest {
       Paths.get(
           "test-vectors/gsa-icam-card-builder/cards/ICAM_Card_Objects/"
               + "46_Golden_FIPS_201-2_PIV");
-  private ZmqEmulatorFixture fixture;
+  private SignalREmulatorFixture fixture;
   private String endpoint;
 
   @BeforeEach
   void startServer() throws Exception {
-    fixture = ZmqEmulatorFixture.start(PlaintextKeys.DEFAULT_KEY());
+    fixture = SignalREmulatorFixture.start(PlaintextKeys.DEFAULT_KEY());
     endpoint = fixture.endpoint();
     installOpenFips201Applet();
   }
@@ -67,19 +67,19 @@ class OpenFIPS201VciEndToEndTest {
   }
 
   @Test
-  void provisionsAndEstablishesVciOverZmq(@TempDir Path tempDir) throws Exception {
+  void provisionsAndEstablishesVciOverSignalR(@TempDir Path tempDir) throws Exception {
     assumeTrue(isCs2Build(), "CS2 E2E test requires -Dvci.suite=CS2");
     String caPrefix = tempDir.resolve("vci-ca").toString();
-    String reader = "zmq:" + endpoint;
+    String reader = "signalr:" + endpoint;
 
     // Provision: card generates its SM key, the CA signs it into a CVC, pairing-code mode is set.
-    try (BIBO bibo = new ZmqBibo(endpoint, 10_000)) {
+    try (BIBO bibo = new SignalRBibo(endpoint, 10_000)) {
       VciProvisioning.provision(bibo, null, null, caPrefix, "12345678", null);
     }
 
     // Probe with the correct CA: full OPACITY establishment + CVC validation + pairing + wrapped
     // GET DATA must all succeed.
-    try (BIBO bibo = new ZmqBibo(endpoint, 10_000)) {
+    try (BIBO bibo = new SignalRBibo(endpoint, 10_000)) {
       assertTrue(
           VciProvisioning.probe(bibo, caPrefix + ".crt", "12345678"),
           "VCI probe should succeed against the provisioning CA");
@@ -88,7 +88,7 @@ class OpenFIPS201VciEndToEndTest {
     // Negative: a different CA must fail closed at CVC validation.
     String otherCaPrefix = tempDir.resolve("other-ca").toString();
     VciProvisioning.makeCa(otherCaPrefix, "CN=Untrusted VCI Signer");
-    try (BIBO bibo = new ZmqBibo(endpoint, 10_000)) {
+    try (BIBO bibo = new SignalRBibo(endpoint, 10_000)) {
       assertFalse(
           VciProvisioning.probe(bibo, otherCaPrefix + ".crt", "12345678"),
           "VCI probe must reject a card CVC signed by a different CA");
@@ -96,7 +96,7 @@ class OpenFIPS201VciEndToEndTest {
 
     // Negative: a wrong pairing code must fail. SM establishes and the CVC verifies, but the
     // applet rejects the pairing VERIFY over the secure channel, so VCI is not granted.
-    try (BIBO bibo = new ZmqBibo(endpoint, 10_000)) {
+    try (BIBO bibo = new SignalRBibo(endpoint, 10_000)) {
       assertFalse(
           VciProvisioning.probe(bibo, caPrefix + ".crt", "87654321"),
           "VCI probe must reject an incorrect pairing code");
@@ -113,16 +113,16 @@ class OpenFIPS201VciEndToEndTest {
 
     // FIPS builds refuse importable 9A/9C; secure messaging needs only working keys there.
     ConformanceProvisioner.provision(
-        () -> new ZmqBibo(endpoint, 10_000),
+        () -> new SignalRBibo(endpoint, 10_000),
         ScpConfig.defaultTestScp03(),
         material.profile,
         System.out,
         ConformanceProvisioner.KeySource.forBuild(Boolean.getBoolean("fips.mode")));
-    try (BIBO bibo = new ZmqBibo(endpoint, 10_000)) {
+    try (BIBO bibo = new SignalRBibo(endpoint, 10_000)) {
       VciProvisioning.provisionSmCredentialOnly(
           bibo, material.signerCertificatePath, material.signerKeyPath, null, material.suite);
     }
-    try (BIBO bibo = new ZmqBibo(endpoint, 10_000)) {
+    try (BIBO bibo = new SignalRBibo(endpoint, 10_000)) {
       VciProvisioning.EstablishedSession established =
           VciProvisioning.establishSecureMessaging(bibo, material.signerCertificatePath);
       assertNotNull(established, "signed Part 1 profile must establish secure messaging");
@@ -163,11 +163,11 @@ class OpenFIPS201VciEndToEndTest {
   void wrongPairingCodeIsEncapsulatedApplicationStatus(@TempDir Path tempDir) throws Exception {
     assumeTrue(isCs2Build(), "CS2 E2E test requires -Dvci.suite=CS2");
     String caPrefix = tempDir.resolve("vci-ca").toString();
-    try (BIBO bibo = new ZmqBibo(endpoint, 10_000)) {
+    try (BIBO bibo = new SignalRBibo(endpoint, 10_000)) {
       VciProvisioning.provision(bibo, null, null, caPrefix, "12345678", null);
     }
 
-    try (BIBO bibo = new ZmqBibo(endpoint, 10_000)) {
+    try (BIBO bibo = new SignalRBibo(endpoint, 10_000)) {
       VciProvisioning.EstablishedSession established =
           VciProvisioning.establishSecureMessaging(bibo, caPrefix + ".crt");
       assertNotNull(established, "SM establishment should succeed");
@@ -203,11 +203,11 @@ class OpenFIPS201VciEndToEndTest {
   void wrongPairingCodeClearsAnEarlierPairingAuthorization(@TempDir Path tempDir) throws Exception {
     assumeTrue(isCs2Build(), "CS2 E2E test requires -Dvci.suite=CS2");
     String caPrefix = tempDir.resolve("vci-ca").toString();
-    try (BIBO bibo = new ZmqBibo(endpoint, 10_000)) {
+    try (BIBO bibo = new SignalRBibo(endpoint, 10_000)) {
       VciProvisioning.provision(bibo, null, null, caPrefix, "12345678", null);
     }
 
-    try (BIBO bibo = new ZmqBibo(endpoint, 10_000)) {
+    try (BIBO bibo = new SignalRBibo(endpoint, 10_000)) {
       VciProvisioning.EstablishedSession established =
           VciProvisioning.establishSecureMessaging(bibo, caPrefix + ".crt");
       assertNotNull(established);
@@ -244,11 +244,11 @@ class OpenFIPS201VciEndToEndTest {
   void shortPairingCodeOverSmIsRejected(@TempDir Path tempDir) throws Exception {
     assumeTrue(isCs2Build(), "CS2 E2E test requires -Dvci.suite=CS2");
     String caPrefix = tempDir.resolve("vci-ca").toString();
-    try (BIBO bibo = new ZmqBibo(endpoint, 10_000)) {
+    try (BIBO bibo = new SignalRBibo(endpoint, 10_000)) {
       VciProvisioning.provision(bibo, null, null, caPrefix, "12345678", null);
     }
 
-    try (BIBO bibo = new ZmqBibo(endpoint, 10_000)) {
+    try (BIBO bibo = new SignalRBibo(endpoint, 10_000)) {
       VciProvisioning.EstablishedSession established =
           VciProvisioning.establishSecureMessaging(bibo, caPrefix + ".crt");
       assertNotNull(established);
@@ -268,11 +268,11 @@ class OpenFIPS201VciEndToEndTest {
   void pairingResetKeepsSecureMessagingSessionUsable(@TempDir Path tempDir) throws Exception {
     assumeTrue(isCs2Build(), "CS2 E2E test requires -Dvci.suite=CS2");
     String caPrefix = tempDir.resolve("vci-ca").toString();
-    try (BIBO bibo = new ZmqBibo(endpoint, 10_000)) {
+    try (BIBO bibo = new SignalRBibo(endpoint, 10_000)) {
       VciProvisioning.provision(bibo, null, null, caPrefix, "12345678", null);
     }
 
-    try (BIBO bibo = new ZmqBibo(endpoint, 10_000)) {
+    try (BIBO bibo = new SignalRBibo(endpoint, 10_000)) {
       VciProvisioning.EstablishedSession established =
           VciProvisioning.establishSecureMessaging(bibo, caPrefix + ".crt");
       assertNotNull(established);
@@ -309,18 +309,18 @@ class OpenFIPS201VciEndToEndTest {
    * <p>Exercises the applet's unified OPACITY path with field length 48 and AES-256 session keys.
    */
   @Test
-  void provisionsAndEstablishesCs7VciOverZmq(@TempDir Path tempDir) throws Exception {
+  void provisionsAndEstablishesCs7VciOverSignalR(@TempDir Path tempDir) throws Exception {
     assumeTrue(isCs7Build(), "CS7 E2E test requires -Dvci.suite=CS7");
     String caPrefix = tempDir.resolve("vci-ca-cs7").toString();
-    try (BIBO bibo = new ZmqBibo(endpoint, 10_000)) {
+    try (BIBO bibo = new SignalRBibo(endpoint, 10_000)) {
       VciProvisioning.provision(bibo, null, null, caPrefix, "12345678", null, VciSupport.ALG_CS7);
     }
-    try (BIBO bibo = new ZmqBibo(endpoint, 10_000)) {
+    try (BIBO bibo = new SignalRBibo(endpoint, 10_000)) {
       assertTrue(
           VciProvisioning.probe(bibo, caPrefix + ".crt", "12345678"),
           "CS7 VCI probe should succeed end-to-end");
     }
-    try (BIBO bibo = new ZmqBibo(endpoint, 10_000)) {
+    try (BIBO bibo = new SignalRBibo(endpoint, 10_000)) {
       VciProvisioning.EstablishedSession established =
           VciProvisioning.establishSecureMessaging(bibo, caPrefix + ".crt");
       assertNotNull(established, "CS7 SM establishment");
@@ -338,12 +338,12 @@ class OpenFIPS201VciEndToEndTest {
   void cs2EstablishesOpacityWithMaxAcceptedCvc(@TempDir Path tempDir) throws Exception {
     assumeTrue(isCs2Build(), "CS2 max-CVC test requires -Dvci.suite=CS2");
     String caPrefix = tempDir.resolve("vci-ca-max-cvc").toString();
-    try (BIBO bibo = new ZmqBibo(endpoint, 10_000)) {
+    try (BIBO bibo = new SignalRBibo(endpoint, 10_000)) {
       VciProvisioning.provisionWithMinimumCvcLength(
           bibo, null, null, caPrefix, "12345678", null, VciSupport.ALG_CS2, 256);
     }
 
-    try (BIBO bibo = new ZmqBibo(endpoint, 10_000)) {
+    try (BIBO bibo = new SignalRBibo(endpoint, 10_000)) {
       VciProvisioning.EstablishedSession established =
           VciProvisioning.establishSecureMessaging(bibo, caPrefix + ".crt");
       assertNotNull(established, "OPACITY establishment with 256-byte CS2 CVC");
@@ -363,12 +363,12 @@ class OpenFIPS201VciEndToEndTest {
   void cs7EstablishesOpacityWithMaxAcceptedCvc(@TempDir Path tempDir) throws Exception {
     assumeTrue(isCs7Build(), "CS7 max-CVC test requires -Dvci.suite=CS7");
     String caPrefix = tempDir.resolve("vci-ca-cs7-max-cvc").toString();
-    try (BIBO bibo = new ZmqBibo(endpoint, 10_000)) {
+    try (BIBO bibo = new SignalRBibo(endpoint, 10_000)) {
       VciProvisioning.provisionWithMinimumCvcLength(
           bibo, null, null, caPrefix, "12345678", null, VciSupport.ALG_CS7, 384);
     }
 
-    try (BIBO bibo = new ZmqBibo(endpoint, 10_000)) {
+    try (BIBO bibo = new SignalRBibo(endpoint, 10_000)) {
       VciProvisioning.EstablishedSession established =
           VciProvisioning.establishSecureMessaging(bibo, caPrefix + ".crt");
       assertNotNull(established, "OPACITY establishment with 384-byte CS7 CVC");
@@ -398,11 +398,11 @@ class OpenFIPS201VciEndToEndTest {
   void pairingGatesVciWhileDiscoveryRemainsReadableOverSm(@TempDir Path tempDir) throws Exception {
     assumeTrue(isCs2Build(), "CS2 E2E test requires -Dvci.suite=CS2");
     String caPrefix = tempDir.resolve("vci-ca").toString();
-    try (BIBO bibo = new ZmqBibo(endpoint, 10_000)) {
+    try (BIBO bibo = new SignalRBibo(endpoint, 10_000)) {
       VciProvisioning.provision(bibo, null, null, caPrefix, "12345678", null);
     }
 
-    try (BIBO bibo = new ZmqBibo(endpoint, 10_000)) {
+    try (BIBO bibo = new SignalRBibo(endpoint, 10_000)) {
       VciProvisioning.EstablishedSession established =
           VciProvisioning.establishSecureMessaging(bibo, caPrefix + ".crt");
       assertNotNull(established);
@@ -445,7 +445,7 @@ class OpenFIPS201VciEndToEndTest {
     request.deleteExisting = false;
     try (GlobalPlatformSession session =
         GlobalPlatformSession.open(
-            CardTarget.parse("zmq:" + endpoint),
+            CardTarget.parse("signalr:" + endpoint),
             GlobalPlatformSession.ISD_AID,
             ScpConfig.defaultTestScp03())) {
       new AppletInstallService().install(session, request);
@@ -454,11 +454,11 @@ class OpenFIPS201VciEndToEndTest {
 
   private void assertOffCurveHostPublicKeyRejected(Path tempDir, byte suite) throws Exception {
     String caPrefix = tempDir.resolve("vci-ca-off-curve").toString();
-    try (BIBO bibo = new ZmqBibo(endpoint, 10_000)) {
+    try (BIBO bibo = new SignalRBibo(endpoint, 10_000)) {
       VciProvisioning.provision(bibo, null, null, caPrefix, "12345678", null, suite);
     }
 
-    try (BIBO bibo = new ZmqBibo(endpoint, 10_000)) {
+    try (BIBO bibo = new SignalRBibo(endpoint, 10_000)) {
       byte[] offCurve = offCurveHostPublicPoint(suite);
       assertEquals(
           0x6A80,
@@ -466,7 +466,7 @@ class OpenFIPS201VciEndToEndTest {
           "SP 800-73-5 Part 2 C4 requires invalid Q_eH to fail with 6A80");
     }
 
-    try (BIBO bibo = new ZmqBibo(endpoint, 10_000)) {
+    try (BIBO bibo = new SignalRBibo(endpoint, 10_000)) {
       assertNotNull(
           VciProvisioning.establishSecureMessaging(bibo, caPrefix + ".crt"),
           "failed C4 validation must not poison a later valid OPACITY establishment");
