@@ -1,19 +1,24 @@
-If you are reading this then that means you are thinking of contributing to the OpenFIPS201 applet. We couldn't be happier!
+# Contributing to OpenFIPS201
 
+Thank you for contributing to the OpenPhysical fork of OpenFIPS201.
 
+## Code Guidelines
 
-#### Code Guidelines
+- This is a cryptographic security product first and foremost. Take great care with cryptographic primitives, state transitions, memory zeroization, and input validation. Keep implementations simple, validate every input, and fail closed.
+- OpenFIPS201 serves as both a production applet and a standards reference implementation. Document non-obvious invariants and cite the relevant FIPS 201, SP 800-73, ISO/IEC 7816-4, or GlobalPlatform specification clauses in comments and tests.
+- All Java sources must conform to the [Google Java Style Guide](https://google.github.io/styleguide/javaguide.html). Format code before committing with `tools/format.sh` (or `tools/format.cmd` on Windows), which runs the repository's pinned `google-java-format` jar and matches the `quality` CI workflow.
 
-There are a few important points to consider when contributing to OpenFIPS201:
+## Local Verification
 
-* This is a cryptographic security product first and foremost. This means that great care should be taken when dealing with your usage of cryptographic primitives and algorithms. Keeping things simple, sanitising every input and sticking to well understood implementation principles is the best philosophy here.
-* OpenFIPS201 is intended to be as much a reference implementation as it is a production quality product. This is why you'll see a heavy emphasis on comments in the code, many of which directly quote the parts of the standard they implement. Any contributions should provide at least a similar level of intrinsic documentation.
-* We are in the process of migrating to the [Google Java Style Guide](https://google.github.io/styleguide/javaguide.html), which will soon be enforced using a GitHub action when any code is pushed. 
+Use JDK 17 (`JAVA_HOME` pointing to JDK 17), build the locked jCardEngine provider (`tools/jcardengine/README.md`), and verify:
 
+- Formatting: `tools/format.sh`
+- Applet and host tests: `ant -f build/build.xml test-all`
+- Coverage ratchets: `ant -f build/build.xml coverage`
+- Issuer SAM tests: `ant -f build/build.xml test-sam`
 
+Reference the relevant GitHub issue in commit messages (`Refs #N` or `Fixes #N`) and include test evidence in pull requests.
 
-#### Copyright
+## Copyright
 
-OpenFIPS201 is released entirely under the [MIT license](https://opensource.org/licenses/MIT). Since any contributions accepted into this repository remain the copyright of the author, we consider that by creating a pull request you are giving implicit approval for anything you submit to be released under the same MIT license and free of any other conditions, limitations or fees.
-
-If this isn't the case, then we probably can't accept your contribution, but of course the first thing is to get in touch **before** creating the pull request to chat about it if you are concerned.
+OpenFIPS201 is released under the [MIT License](LICENSE.md). By submitting a pull request, you agree that your contributions may be distributed under the MIT License without additional conditions, limitations, or fees. If you have questions about licensing, open a discussion before submitting a pull request.

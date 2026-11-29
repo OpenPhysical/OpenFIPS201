@@ -151,7 +151,7 @@ final class ChainBuffer {
       Util.arrayFillNonAtomic(data, (short) 0, (short) data.length, (byte) 0x00);
     }
 
-    // Burn them... Burn them all
+    // Clear all chain pointers and transient context state
     dataPtr[0] = null;
     context[CONTEXT_STATE] = STATE_NONE;
 
@@ -610,13 +610,8 @@ final class ChainBuffer {
 
   private short outgoingLength(APDU apdu) {
     short le = apdu.setOutgoing();
-    //
-    // !! HACK !!
-    // Most applets completely ignore this value and so interface developers have gotten lazy about
-    // whether or not they include an LE byte when they expect response data.
-    // This treats the absence of an LE byte (case 3) as if it were a case 4 byte with LE == '00',
-    // which maps to 256 bytes.
-    //
+    // Some host tools omit the Le byte (case 3) when expecting response data. Treat Le == 0 as
+    // short-APDU maximum (256 bytes) for compatibility with those callers.
     return le == (short) 0 ? OpenFIPS201.MAX_SHORT_APDU_RESPONSE_LENGTH : le;
   }
 

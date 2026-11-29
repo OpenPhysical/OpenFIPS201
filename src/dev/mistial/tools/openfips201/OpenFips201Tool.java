@@ -45,6 +45,7 @@ import picocli.CommandLine.Option;
 
 @Command(
     name = "openfips201",
+    version = "openfips201 1.10 (OpenPhysical)",
     mixinStandardHelpOptions = true,
     description = "Discover, provision, attest, and manage OpenFIPS201 cards.",
     footer = {

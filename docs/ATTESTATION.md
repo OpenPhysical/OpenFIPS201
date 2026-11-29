@@ -457,17 +457,17 @@ any other POA does not match the OPID.
 | OID                              | Name                                       | Where                         |
 | -------------------------------- | ------------------------------------------ | ----------------------------- |
 | `1.3.6.1.4.1.57923.20.10.10.1`   | SAM parameters packet (version 5)          | SAM PUT PARAMETERS            |
-| `1.3.6.1.4.1.57923.20.10.10.2`   | F9 issuance extension (version 2)          | F9 certificate, non-critical  |
-| `1.3.6.1.4.1.57923.20.10.10.3`   | SAM batch extension (version 3)            | SAM certificate, non-critical |
+| `1.3.6.1.4.1.57923.20.10.10.2`   | F9 issuance extension (version 2)              | F9 certificate, non-critical  |
+| `1.3.6.1.4.1.57923.20.10.10.3`   | SAM batch extension (version 3)                | SAM certificate, non-critical |
 | `1.3.6.1.4.1.57923.20.10.20.1`   | OpenPhysical attestation extension (version 2) | leaf certificate, non-critical |
+| `2.5.4.5`                        | serialNumber (carries the OPID)                | F9 subject, leaf issuer       |
+| `1.2.840.10045.4.3.2`            | ecdsa-with-SHA256                              | all three signatures          |
 
 Version 2 of the F9 issuance extension adds `capSha256` and `cplcSha256`
 ([ISSUER_SAM.md](ISSUER_SAM.md#f9-certificate-profile)); version 2 of the attestation extension
 adds `buildSha256`. `attestation verify` accepts only these versions and rejects version 1.
-| `2.5.4.5`                        | serialNumber (carries the OPID)            | F9 subject, leaf issuer       |
-| `1.2.840.10045.4.3.2`            | ecdsa-with-SHA256                          | all three signatures          |
 
-The OpenPhysical OIDs are to be registered in the OpenPhysical.Net OID catalog.
+The OpenPhysical OIDs are allocated under enterprise arc `1.3.6.1.4.1.57923`.
 
 ## FIPS Profile and Key Origin
 

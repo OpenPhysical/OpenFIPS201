@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install (if needed) and provision an OpenFIPS201 ZMQ emulator from a GSA ICAM card folder.
+# Install (if needed) and provision an OpenFIPS201 emulator or card from a GSA ICAM card folder.
 #
 # Usage:
 #   tools/provision-icam.sh /path/to/46_Golden_FIPS_201-2_PIV
@@ -7,9 +7,10 @@
 #   CAP=build/matrix/standard-CS2-attestation/bin/OpenFIPS201-....cap tools/provision-icam.sh ...
 #
 # Prerequisites:
+#   - build/jcardengine/jcard.jar built via tools/jcardengine/build.py
 #   - ant -f build/build.xml tool-compile
 #   - emulator already serving:
-#       java -cp "build/tool-bin:tools/jcard-v26.08.10.jar:build/lib/*" \
+#       java -cp "build/tool-bin:build/jcardengine/jcard.jar:build/lib/*" \
 #         dev.mistial.tools.openfips201.OpenFips201Tool emulator serve
 #
 # The jCardEngine emulator registers the applet class but does not make it selectable until a GP
@@ -44,7 +45,12 @@ if [[ ! -d "${ICAM_DIR}" ]]; then
   exit 1
 fi
 
-CP="${ROOT}/build/tool-bin:${ROOT}/tools/jcard-v26.08.10.jar"
+JCARD_JAR="${JCARD_JAR:-${ROOT}/build/jcardengine/jcard.jar}"
+if [[ ! -f "${JCARD_JAR}" ]]; then
+  echo "jCardEngine jar missing (${JCARD_JAR}); build it using tools/jcardengine/README.md" >&2
+  exit 1
+fi
+CP="${ROOT}/build/tool-bin:${JCARD_JAR}"
 if [[ -d "${ROOT}/build/lib" ]]; then
   for jar in "${ROOT}/build/lib"/*.jar; do
     CP="${CP}:${jar}"

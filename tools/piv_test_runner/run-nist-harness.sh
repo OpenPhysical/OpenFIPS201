@@ -7,7 +7,7 @@ NIST_JARS="$INSTALL_DIR/TestRunnerFiles/jars"
 HARNESS_SRC="$ROOT/src/dev/mistial/tools/openfips201/nist"
 HARNESS_CLASSES="$ROOT/tools/piv_test_runner/local/harness/classes"
 NIST_COMPAT_JAR="$ROOT/tools/piv_test_runner/local/harness/nist-bc-compat.jar"
-JCARD_JAR="$ROOT/tools/jcard-v26.08.10.jar"
+JCARD_JAR="${JCARD_JAR:-$ROOT/build/jcardengine/jcard.jar}"
 JC_API_JAR="$ROOT/tools/sdk/jc310/lib/api_classic-3.0.5.jar"
 
 if [[ ! -d "$NIST_JARS" ]]; then

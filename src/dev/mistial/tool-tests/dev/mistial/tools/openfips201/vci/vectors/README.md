@@ -15,7 +15,7 @@ Known-answer fixtures captured from NIST Special Database 33 cards. Used by
 
 ## Sources
 
-- Primary: `OpenPhysical.Net/vectors` (same schema as the `sm_vci_vectors` captures)
+- Primary: `sm_vci_vectors` capture format derived from NIST Special Database 33 cards
 - v2 long-session APDU fixtures align with public NIST SD33 capture sets
 - CVC corpus / trust anchors are trimmed copies of the SD33-derived fixtures
   (`source-vector.json` omitted to keep the tree small)
