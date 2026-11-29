@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.security.AlgorithmParameters;
@@ -43,8 +42,7 @@ class PIVAttestationStateTest {
 
   @BeforeEach
   void enterEngine() throws Exception {
-    Method asCurrent = engine.getClass().getMethod("asCurrent");
-    context = (AutoCloseable) asCurrent.invoke(engine);
+    context = TestAppletContext.enter(engine);
     crypto = new PIVCrypto();
     tlvWriter = new TLVWriter();
     gpSystem = Mockito.mockStatic(GPSystem.class);

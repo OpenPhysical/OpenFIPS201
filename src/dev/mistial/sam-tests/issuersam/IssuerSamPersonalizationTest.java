@@ -230,9 +230,16 @@ class IssuerSamPersonalizationTest extends IssuerSamTestSupport {
         "template with serialNumber", p -> p.template = new X500Name("CN=x,SERIALNUMBER=1"));
     rejectParams(
         "template > 96 octets",
-        p -> p.template = new X500Name("CN=" + repeat('t', 90) + ",O=OpenPhysical"));
+        p ->
+            p.template =
+                new X500Name(
+                    "CN=" + repeat('t', 50) + ",OU=" + repeat('u', 45) + ",O=OpenPhysical"));
     rejectParams(
-        "SAM subject > 128 octets", p -> p.samSubject = new X500Name("CN=" + repeat('s', 130)));
+        "SAM subject > 128 octets",
+        p ->
+            p.samSubject =
+                new X500Name(
+                    "CN=" + repeat('s', 50) + ",OU=" + repeat('u', 50) + ",O=" + repeat('o', 40)));
   }
 
   @Test

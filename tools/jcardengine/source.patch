@@ -1,22 +1,8 @@
-diff --git a/simulator/build.xml b/simulator/build.xml
-index d9e29d4..3be0341 100644
---- a/simulator/build.xml
-+++ b/simulator/build.xml
-@@ -3,7 +3,8 @@
-   <property name="ant-javacard.jar" value="ant-javacard.jar"/>
-   <target name="-bootstrap">
-     <mkdir dir="target"/>
--    <get src="https://github.com/martinpaljak/ant-javacard/releases/latest/download/ant-javacard.jar" dest="${ant-javacard.jar}" usetimestamp="true" skipexisting="true"/>
-+    <available file="${ant-javacard.jar}" property="ant.javacard.available"/>
-+    <fail unless="ant.javacard.available" message="Pinned ant-javacard.jar must be hydrated by the locked provider builder."/>
-     <taskdef name="javacard" classname="pro.javacard.ant.JavaCard" classpath="${ant-javacard.jar}"/>
-   </target>
-   <target name="caps" depends="-bootstrap">
 diff --git a/simulator/src/main/java/com/licel/jcardsim/base/Simulator.java b/simulator/src/main/java/com/licel/jcardsim/base/Simulator.java
-index 67b1fd6..3468cd9 100644
+index 1667e12..353eb6a 100644
 --- a/simulator/src/main/java/com/licel/jcardsim/base/Simulator.java
 +++ b/simulator/src/main/java/com/licel/jcardsim/base/Simulator.java
-@@ -550,6 +550,7 @@ public class Simulator implements JavaCardEngine, JavaCardRuntime {
+@@ -605,6 +605,7 @@ public class Simulator implements JavaCardEngine, JavaCardRuntime {
                      log_exception(e, "Exception in process()");
                  }
              } finally {
@@ -25,18 +11,18 @@ index 67b1fd6..3468cd9 100644
                  currentAPDU.disable(); // APDU.getCurrentAPDU() will not be available
                  contextStack.clear();
 diff --git a/simulator/src/main/java/com/licel/jcardsim/base/TransientMemory.java b/simulator/src/main/java/com/licel/jcardsim/base/TransientMemory.java
-index b033a7d..16d1cdb 100644
+index e47f3f8..201db64 100644
 --- a/simulator/src/main/java/com/licel/jcardsim/base/TransientMemory.java
 +++ b/simulator/src/main/java/com/licel/jcardsim/base/TransientMemory.java
-@@ -21,6 +21,7 @@ public final class TransientMemory {
- 
-     private final ArrayList<Object> clearOnDeselect = new ArrayList<>();
+@@ -26,6 +26,7 @@ public final class TransientMemory {
+     // only its own context's arrays.
+     private final Map<Context, List<Object>> clearOnDeselect = new HashMap<>();
      private final ArrayList<Object> clearOnReset = new ArrayList<>();
 +    private final ArrayList<Object> temporaryGlobals = new ArrayList<>();
      private final ArrayList<Object> sensitive = new ArrayList<>(); // TODO: map of object to checksum
      private final ArrayList<Object> persistent = new ArrayList<>();
  
-@@ -28,6 +29,7 @@ public final class TransientMemory {
+@@ -33,6 +34,7 @@ public final class TransientMemory {
      private int sumCOR;
      private int sumPersistent;
      private int sumSensitive;
@@ -44,58 +30,68 @@ index b033a7d..16d1cdb 100644
  
      // Registry of all allocated arrays (persistent and transient)
      // Key: Class Name -> Line Number -> List of arrays created/assigned there
-@@ -152,16 +154,16 @@ public final class TransientMemory {
-         Object array = null;
-         switch (type) {
-             case JCSystem.ARRAY_TYPE_BOOLEAN:
--                array = makeBooleanArray(length, JCSystem.CLEAR_ON_RESET);
-+                array = new boolean[length];
-                 break;
-             case JCSystem.ARRAY_TYPE_BYTE:
--                array = makeByteArray(length, JCSystem.CLEAR_ON_RESET);
-+                array = new byte[length];
-                 break;
-             case JCSystem.ARRAY_TYPE_SHORT:
--                array = makeShortArray(length, JCSystem.CLEAR_ON_RESET);
-+                array = new short[length];
-                 break;
-             case JCSystem.ARRAY_TYPE_OBJECT:
--                array = makeObjectArray(length, JCSystem.CLEAR_ON_RESET);
-+                array = new Object[length];
-                 break;
-             case JCSystem.ARRAY_TYPE_INT:
-                 log.warn("int arrays not supported");
-@@ -171,6 +173,8 @@ public final class TransientMemory {
-                 SystemException.throwIt(SystemException.ILLEGAL_VALUE);
-         }
- 
-+        temporaryGlobals.add(array);
-+        sumGlobals += (type == JCSystem.ARRAY_TYPE_SHORT || type == JCSystem.ARRAY_TYPE_OBJECT) ? length * 2 : length;
-         return array;
+@@ -171,14 +173,48 @@ public final class TransientMemory {
      }
  
-@@ -182,7 +186,7 @@ public final class TransientMemory {
+     /**
+-     * @param theObj the object being queried
+-     * @return <code>NOT_A_TRANSIENT_OBJECT</code>, <code>CLEAR_ON_RESET</code>, or <code>CLEAR_ON_DESELECT</code>
++     * Allocates a temporary global array scoped to the current outer APDU invocation (JCRE 6.2.2).
++     *
++     * @see javacard.framework.JCSystem#makeGlobalArray(byte, short)
++     */
++    public Object makeTemporaryGlobalArray(byte type, short length) {
++        if (length < 0) {
++            SystemException.throwIt(SystemException.ILLEGAL_VALUE);
++        }
++        Object array = null;
++        switch (type) {
++            case JCSystem.ARRAY_TYPE_BOOLEAN:
++                array = new boolean[length];
++                break;
++            case JCSystem.ARRAY_TYPE_BYTE:
++                array = new byte[length];
++                break;
++            case JCSystem.ARRAY_TYPE_SHORT:
++                array = new short[length];
++                break;
++            case JCSystem.ARRAY_TYPE_OBJECT:
++                array = new Object[length];
++                break;
++            case JCSystem.ARRAY_TYPE_INT:
++                log.warn("int arrays not supported");
++                SystemException.throwIt(SystemException.ILLEGAL_VALUE);
++                break;
++            default:
++                SystemException.throwIt(SystemException.ILLEGAL_VALUE);
++        }
++
++        temporaryGlobals.add(array);
++        sumGlobals += (type == JCSystem.ARRAY_TYPE_SHORT || type == JCSystem.ARRAY_TYPE_OBJECT) ? length * 2 : length;
++        return array;
++    }
++
++    /**
+      * @see javacard.framework.JCSystem#isTransient(Object)
+      */
      public byte isTransient(Object theObj) {
-         if (clearOnDeselect.contains(theObj)) {
+         if (isClearOnDeselect(theObj)) {
              return JCSystem.CLEAR_ON_DESELECT;
 -        } else if (clearOnReset.contains(theObj)) {
 +        } else if (clearOnReset.contains(theObj) || temporaryGlobals.contains(theObj)) {
              return JCSystem.CLEAR_ON_RESET;
          } else {
              return JCSystem.NOT_A_TRANSIENT_OBJECT;
-@@ -234,13 +238,20 @@ public final class TransientMemory {
+@@ -238,10 +274,19 @@ public final class TransientMemory {
       * buffers
       */
      void clearOnReset() {
 +        releaseGlobalArrays();
-         zero(clearOnDeselect);
+         clearOnDeselect();
          zero(clearOnReset);
      }
  
--    /**
--     * Perform <code>clearOnReset</code> and forget all buffers
--     */
-+    // JC RE3.0.5 section6.2.2: globals are local-only temporary entry-point arrays.
++    // JC RE 3.0.5 section 6.2.2: applet global arrays are local-only temporary entry-point arrays.
 +    // Release only after the outer applet call, preserving nested shareable calls.
 +    void releaseGlobalArrays() {
 +        zero(temporaryGlobals);
@@ -103,11 +99,10 @@ index b033a7d..16d1cdb 100644
 +        sumGlobals = 0;
 +    }
 +
-+    /** Perform clearOnReset and forget all buffers. */
-     void forgetBuffers() {
-         clearOnReset();
-         clearOnDeselect.clear();
-@@ -275,7 +286,7 @@ public final class TransientMemory {
+     private boolean isClearOnDeselect(Object theObj) {
+         for (var arrays : clearOnDeselect.values()) {
+             if (arrays.contains(theObj)) {
+@@ -277,7 +322,7 @@ public final class TransientMemory {
      }
  
      public int getSumCOR() {
@@ -116,7 +111,7 @@ index b033a7d..16d1cdb 100644
      }
  
      public int getSumPersistent() {
-@@ -286,7 +297,7 @@ public final class TransientMemory {
+@@ -288,7 +333,7 @@ public final class TransientMemory {
       * @see javacard.framework.JCSystem#getAvailableMemory(byte)
       */
      public int getAvailableTransientResetMemory() {
@@ -125,8 +120,35 @@ index b033a7d..16d1cdb 100644
      }
  
      /**
+diff --git a/simulator/src/main/java/pro/javacard/engine/globalplatform/EngineSecureChannel.java b/simulator/src/main/java/pro/javacard/engine/globalplatform/EngineSecureChannel.java
+index e11def3..bb6c6e3 100644
+--- a/simulator/src/main/java/pro/javacard/engine/globalplatform/EngineSecureChannel.java
++++ b/simulator/src/main/java/pro/javacard/engine/globalplatform/EngineSecureChannel.java
+@@ -113,17 +113,17 @@ public abstract sealed class EngineSecureChannel implements SecureChannel permit
+     }
+ 
+     // EXTERNAL AUTHENTICATE security levels: GPC v2.3.1 Table E-11 and SCP03 Amd D v1.2 Table 7-6
+-    // minus every row setting R-MAC or R-ENCRYPTION, which wrap() cannot honor.
+-    protected static void checkSecurityLevel(byte p1) {
++    // minus every row setting R-MAC or R-ENCRYPTION, which the base pass-through wrap() cannot honor.
++    protected void checkSecurityLevel(byte p1) {
+         if (p1 != NO_SECURITY_LEVEL && p1 != C_MAC && p1 != (C_MAC | C_DECRYPTION)) {
+             ISOException.throwIt(ISO7816.SW_INCORRECT_P1P2);
+         }
+     }
+ 
+-    // Only the pass-through path exists while response protection is unimplemented: no security level
+-    // requiring it can be negotiated, so wrap() just removes the status bytes the application appended.
++    // Only the pass-through path exists in the base class: subclasses that support response
++    // protection override wrap() and checkSecurityLevel().
+     @Override
+-    public final short wrap(byte[] baBuffer, short sOffset, short sLength) throws ISOException {
++    public short wrap(byte[] baBuffer, short sOffset, short sLength) throws ISOException {
+         Objects.requireNonNull(baBuffer);
+         rejectIfAborted();
+         // Without the status bytes the application is required to append there is nothing to wrap.
 diff --git a/simulator/src/main/java/pro/javacard/engine/globalplatform/SCP03SecureChannel.java b/simulator/src/main/java/pro/javacard/engine/globalplatform/SCP03SecureChannel.java
-index 490028c..e91c5b8 100644
+index be56256..41a43ff 100644
 --- a/simulator/src/main/java/pro/javacard/engine/globalplatform/SCP03SecureChannel.java
 +++ b/simulator/src/main/java/pro/javacard/engine/globalplatform/SCP03SecureChannel.java
 @@ -32,6 +32,7 @@ public final class SCP03SecureChannel extends EngineSecureChannel {
@@ -137,7 +159,7 @@ index 490028c..e91c5b8 100644
      private byte[] ctx; // needed twice
  
      public SCP03SecureChannel(boolean s16) {
-@@ -80,6 +81,7 @@ public final class SCP03SecureChannel extends EngineSecureChannel {
+@@ -81,6 +82,7 @@ public final class SCP03SecureChannel extends EngineSecureChannel {
              ctx = GPUtils.concatenate(host_challenge, card_challenge);
              macKey = keys.getSessionKey(GPCardKeys.KeyPurpose.MAC, ctx);
              encKey = keys.getSessionKey(GPCardKeys.KeyPurpose.ENC, ctx);
@@ -145,12 +167,23 @@ index 490028c..e91c5b8 100644
              byte[] cryptogram = GPCrypto.scp03_kdf(macKey, (byte) 0x00, ctx, s16 ? 128 : 64);
              byte[] resp = GPUtils.concatenate(kdd, new byte[]{currentMasterKey.kvn()}, SCP, card_challenge, cryptogram, ssc);
              System.arraycopy(resp, 0, buffer, ISO7816.OFFSET_CDATA, resp.length);
-@@ -167,8 +169,50 @@ public final class SCP03SecureChannel extends EngineSecureChannel {
+@@ -263,10 +265,69 @@ public final class SCP03SecureChannel extends EngineSecureChannel {
+         }
      }
  
-     @Override
--    public short wrap(byte[] bytes, short i, short i1) throws ISOException {
--        throw new UnsupportedOperationException("SecureChannel.wrap()");
++    @Override
++    protected void checkSecurityLevel(byte p1) {
++        if (p1 != NO_SECURITY_LEVEL
++                && p1 != C_MAC
++                && p1 != (C_MAC | C_DECRYPTION)
++                && p1 != (C_MAC | R_MAC)
++                && p1 != (C_MAC | C_DECRYPTION | R_MAC)
++                && p1 != (C_MAC | C_DECRYPTION | R_MAC | R_ENCRYPTION)) {
++            ISOException.throwIt(ISO7816.SW_INCORRECT_P1P2);
++        }
++    }
++
++    @Override
 +    public short wrap(byte[] bytes, short offset, short length) throws ISOException {
 +        Objects.requireNonNull(bytes);
 +        requireAuthenticated();
@@ -195,443 +228,56 @@ index 490028c..e91c5b8 100644
 +            ISOException.throwIt(ISO7816.SW_CONDITIONS_NOT_SATISFIED);
 +            return 0;
 +        }
-     }
- 
-     @Override
-@@ -273,7 +317,7 @@ public final class SCP03SecureChannel extends EngineSecureChannel {
++    }
++
      // ssc deliberately persists across sessions.
      @Override
      protected void wipeScpState() {
 -        zeroize(encKey, macKey, chaining, enc_counter);
 +        zeroize(encKey, macKey, rmacKey, chaining, enc_counter);
+         ctx = null;
      }
  
-     @Override
-diff --git a/simulator/src/test/java/com/licel/jcardsim/base/GlobalArrayTest.java b/simulator/src/test/java/com/licel/jcardsim/base/GlobalArrayTest.java
-index 6a44d86..04684c5 100644
---- a/simulator/src/test/java/com/licel/jcardsim/base/GlobalArrayTest.java
-+++ b/simulator/src/test/java/com/licel/jcardsim/base/GlobalArrayTest.java
-@@ -1,106 +1,30 @@
- // SPDX-FileCopyrightText: 2022 Licel Corporation.
- // SPDX-License-Identifier: Apache-2.0
- package com.licel.jcardsim.base;
--
- import apdu4j.core.CommandAPDU;
- import com.licel.jcardsim.samples.GlobalArrayClientApplet;
- import com.licel.jcardsim.samples.GlobalArrayServerApplet;
- import com.licel.jcardsim.utils.AIDUtil;
- import javacard.framework.AID;
--import javacard.framework.ISO7816;
--import org.testng.annotations.BeforeClass;
- import org.testng.annotations.Test;
--
- import static org.testng.Assert.*;
--
- public class GlobalArrayTest {
--    byte[] serverAppletAIDBytes = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09};
--    byte[] wrongServerAppletAIDBytes = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x00};
--    AID serverAppletAID;
--
--    String clientAppletAIDStr;
--    AID clientAppletAID;
--    byte[] clientAppletPar = null;
--
--    byte[] bytesForTest = null;
--    boolean[] booleansForTest = null;
--    short[] shortsForTest = null;
--
--    @BeforeClass
--    public void setUp() throws Exception {
--        serverAppletAID = AIDUtil.create(serverAppletAIDBytes);
--        clientAppletAIDStr = "090807060504030201";
--        clientAppletAID = AIDUtil.create(clientAppletAIDStr);
--        clientAppletPar = serverAppletAIDBytes.clone();
--
--        bytesForTest = new byte[32];
--        for (byte i = 0; i < 32; i++) {
--            bytesForTest[i] = i;
--        }
--
--        booleansForTest = new boolean[32];
--        for (byte i = 0; i < 32; i++) {
--            if ((i % 2) != 0) {
--                booleansForTest[i] = true;
--            } else {
--                booleansForTest[i] = true;
--            }
--        }
--
--        shortsForTest = new short[32];
--        for (byte i = 0; i < 32; i++) {
--            shortsForTest[i] = i;
--        }
--    }
--
--    /**
--     * Test access the global byte array with the client applet
--     */
-     @Test
-     public void testAccessGlobalArrayByteByClientApplet() {
-         Simulator instance = new Simulator();
--
--        // Install server and client applet
--        assertEquals(instance.installApplet(serverAppletAID, GlobalArrayServerApplet.class), serverAppletAID);
--        assertEquals(instance.installApplet(clientAppletAID, GlobalArrayClientApplet.class, clientAppletPar), clientAppletAID);
--
-+        byte[] serverBytes = {1,2,3,4,5,6,7,8,9};
-+        AID server = AIDUtil.create(serverBytes);
-+        AID client = AIDUtil.create("090807060504030201");
-+        instance.installApplet(server, GlobalArrayServerApplet.class);
-+        instance.installApplet(client, GlobalArrayClientApplet.class, serverBytes);
-         try (var bibo = instance.connect()) {
--            // Select server applet
--            var sel1 = bibo.transmit(AIDUtil.select(serverAppletAID));
--            assertEquals(sel1.getSW(), 0x9000);
--
--            // Send C-APDU to create the byte global array for 32-byte size and filled with 0x5A
--            var response1 = bibo.transmit(new CommandAPDU(0x10, 0x01, 32, 0x5A));
--
--            // Check command succeeded
--            assertEquals((short) response1.getSW(), ISO7816.SW_NO_ERROR);
--
--            // Select client applet
--            var sel2 = bibo.transmit(AIDUtil.select(clientAppletAID));
--            assertEquals(sel2.getSW(), 0x9000);
--            // Send C-APDU to read the global byte array for 32 bytes
--            var response2 = bibo.transmit(new CommandAPDU(0x10, 0x01, 0x00, 0x00, 32));
--            // Check command succeeded
--            assertEquals((short) response2.getSW(), ISO7816.SW_NO_ERROR);
--
--            // Check global array content
--            byte[] response2Data = response2.getData();
--            for (byte i = 0; i < 32; i++) {
--                assertEquals(response2Data[i], (byte) 0x5A);
-+            assertEquals(bibo.transmit(AIDUtil.select(client)).getSW(), 0x9000);
-+            for (int value = 0; value < 100; value++) {
-+                var response = bibo.transmit(new CommandAPDU(0x10, 1, value, 0, 32));
-+                assertEquals(response.getSW(), 0x9000);
-+                assertEquals(response.getData().length, 32);
-+                for (byte item : response.getData()) assertEquals(item & 0xff, value);
-             }
--
--            // Send C-APDU to write 32 test bytes to global array
--            var response3 = bibo.transmit(new CommandAPDU(0x10, 0x02, 0x00, 0x00, bytesForTest));
--            // Check command succeeded
--            assertEquals((short) response3.getSW(), ISO7816.SW_NO_ERROR);
--
--            // Send C-APDU to read the global byte array for 32 bytes
--            var response4 = bibo.transmit(new CommandAPDU(0x10, 0x01, 0x00, 0x00, 32));
--            // Check command succeeded
--            assertEquals((short) response4.getSW(), ISO7816.SW_NO_ERROR);
--
--            // Check the global array with the writen data
--            assertEquals(response4.getData(), bytesForTest);
-         }
+diff --git a/simulator/src/main/java/pro/javacard/engine/proxy/javacard/framework/JCSystemProxy.java b/simulator/src/main/java/pro/javacard/engine/proxy/javacard/framework/JCSystemProxy.java
+index 8c8b49a..8835378 100644
+--- a/simulator/src/main/java/pro/javacard/engine/proxy/javacard/framework/JCSystemProxy.java
++++ b/simulator/src/main/java/pro/javacard/engine/proxy/javacard/framework/JCSystemProxy.java
+@@ -142,7 +142,7 @@ public class JCSystemProxy {
+      *                                    </ul>
+      */
+     public static Object makeGlobalArray(byte type, short length) {
+-        return Simulator.current().getTransientMemory().makeGlobalArray(type, length);
++        return Simulator.current().getTransientMemory().makeTemporaryGlobalArray(type, length);
      }
- }
-diff --git a/simulator/src/test/java/com/licel/jcardsim/samples/GlobalArrayAccess.java b/simulator/src/test/java/com/licel/jcardsim/samples/GlobalArrayAccess.java
-index 0701a5a..86a25e1 100644
---- a/simulator/src/test/java/com/licel/jcardsim/samples/GlobalArrayAccess.java
-+++ b/simulator/src/test/java/com/licel/jcardsim/samples/GlobalArrayAccess.java
-@@ -1,13 +1,9 @@
- // SPDX-FileCopyrightText: 2022 Licel Corporation.
- // SPDX-License-Identifier: Apache-2.0
- package com.licel.jcardsim.samples;
--
- import javacard.framework.Shareable;
- import org.globalplatform.GPRegistryEntry;
--
--/**
-- * Grants access to the global array.
-- */
-+/** Same-command access to a caller's temporary global array. */
- public interface GlobalArrayAccess extends Shareable {
--    Object getGlobalArrayRef(GPRegistryEntry caller);
-+    void fill(GPRegistryEntry caller, byte[] buffer, byte value);
- }
-diff --git a/simulator/src/test/java/com/licel/jcardsim/samples/GlobalArrayClientApplet.java b/simulator/src/test/java/com/licel/jcardsim/samples/GlobalArrayClientApplet.java
-index 1be509c..116cb31 100644
---- a/simulator/src/test/java/com/licel/jcardsim/samples/GlobalArrayClientApplet.java
-+++ b/simulator/src/test/java/com/licel/jcardsim/samples/GlobalArrayClientApplet.java
-@@ -1,110 +1,30 @@
- // SPDX-FileCopyrightText: 2022 Licel Corporation.
- // SPDX-License-Identifier: Apache-2.0
- package com.licel.jcardsim.samples;
--
- import javacard.framework.*;
- import org.globalplatform.GPSystem;
--
--/**
-- * Global array client applet.
-- *
-- * <p>Supported APDUs:</p>
-- *
-- * <ul>
-- *     <li><code>CLA=0x10 INS=1</code> Read global byte array with size from <code>Le</code></li>
-- *     <li><code>CLA=0x10 INS=2</code> Write global byte array value from <code>CData</code></li>
-- * </ul>
-- */
- public class GlobalArrayClientApplet extends Applet {
--    private static final byte CLA = 0x10;
--    private static final byte INS_READ_GLOBAL_ARRAY_BYTE = 0x01;
--    private static final byte INS_WRITE_GLOBAL_ARRAY_BYTE = 0x02;
--
--    private static final short MAX_ALLOWED_GLOBAL_ARRAY_SIZE_BYTES = 64;
--
--    private AID serverAppletAID;
--
--    private byte[] dummy;
--    /**
--     * This method is called once during applet instantiation process.
--     *
--     * @param bArray  the array containing installation parameters
--     * @param bOffset the starting offset in bArray
--     * @param bLength the length in bytes of the parameter data in bArray
--     * @throws ISOException if the install method failed
--     */
--    public static void install(byte[] bArray, short bOffset, byte bLength) throws ISOException {
--        new GlobalArrayClientApplet(bArray, bOffset, bLength);
-+    private final AID serverAppletAID;
-+    public static void install(byte[] buffer, short offset, byte length) {
-+        new GlobalArrayClientApplet(buffer, offset);
-     }
--
--    protected GlobalArrayClientApplet(byte[] bArray, short bOffset, byte bLength) {
--        // Skip AID and privileges
--        bOffset += (short) (1 + bArray[bOffset]);
--        bOffset += (short) (1 + bArray[bOffset]);
--        // Actual parameters
--        byte aidLen = bArray[bOffset];
--        serverAppletAID = new AID(bArray, (short) (bOffset + 1), aidLen);
--        dummy = new byte[13];
-+    protected GlobalArrayClientApplet(byte[] buffer, short offset) {
-+        offset += (short) (1 + buffer[offset]);
-+        offset += (short) (1 + buffer[offset]);
-+        byte aidLength = buffer[offset];
-+        serverAppletAID = new AID(buffer, (short) (offset + 1), aidLength);
-         register();
-     }
--
--
-     public void process(APDU apdu) {
--        if (selectingApplet()) {
--            return;
--        }
--
--        byte[] buffer = apdu.getBuffer();
--
--        if (buffer[ISO7816.OFFSET_CLA] != CLA) {
--            ISOException.throwIt(ISO7816.SW_CLA_NOT_SUPPORTED);
--        }
--
--        switch (buffer[ISO7816.OFFSET_INS]) {
--            case INS_READ_GLOBAL_ARRAY_BYTE:
--                readGlobalArrayByte(apdu);
--                return;
--
--            case INS_WRITE_GLOBAL_ARRAY_BYTE:
--                writeGlobalArrayByte(apdu);
--                return;
--
--            default:
--                ISOException.throwIt(ISO7816.SW_INS_NOT_SUPPORTED);
--        }
-+        if (selectingApplet()) return;
-+        byte[] header = apdu.getBuffer();
-+        if (header[ISO7816.OFFSET_INS] != 1) ISOException.throwIt(ISO7816.SW_INS_NOT_SUPPORTED);
-+        // Never retain a global reference across commands, including in this client.
-+        byte[] global = (byte[]) JCSystem.makeGlobalArray(JCSystem.ARRAY_TYPE_BYTE, (short) 32);
-+        GlobalArrayAccess service = (GlobalArrayAccess) JCSystem.getAppletShareableInterfaceObject(serverAppletAID, (byte) 0);
-+        service.fill(GPSystem.getRegistryEntry(null), global, header[ISO7816.OFFSET_P1]);
-+        apdu.setOutgoing();
-+        apdu.setOutgoingLength((short) global.length);
-+        apdu.sendBytesLong(global, (short) 0, (short) global.length);
-     }
--
--    private void readGlobalArrayByte(APDU apdu) {
--        // This client provides no Shareable of its own, so requesting one from itself returns null.
--        if (JCSystem.getAppletShareableInterfaceObject(JCSystem.getAID(), (byte) 0) != null) {
--            ISOException.throwIt(ISO7816.SW_CONDITIONS_NOT_SATISFIED);
--        }
--        GlobalArrayAccess shared = (GlobalArrayAccess) JCSystem.getAppletShareableInterfaceObject(serverAppletAID, (byte) 0);
--        byte[] globalArrayByte = (byte[]) shared.getGlobalArrayRef(GPSystem.getRegistryEntry(null));
--
--        short le = apdu.setOutgoing();
--        apdu.setOutgoingLength(le);
--        apdu.sendBytesLong(globalArrayByte, (short) 0, le);
--    }
--
--    private void writeGlobalArrayByte(APDU apdu) {
--        byte[] buffer = apdu.getBuffer();
--        byte numBytes = buffer[ISO7816.OFFSET_LC];
--        if ((numBytes > MAX_ALLOWED_GLOBAL_ARRAY_SIZE_BYTES) || (numBytes == 0)) {
--            ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
--        }
--
--        GlobalArrayAccess shared = (GlobalArrayAccess) JCSystem.getAppletShareableInterfaceObject(serverAppletAID, (byte) 0);
--        byte[] globalArrayByte = (byte[]) shared.getGlobalArrayRef(GPSystem.getRegistryEntry(null));
--
--        byte bytesRead = (byte) apdu.setIncomingAndReceive();
--        byte bufferOffset = 0;
--
--        while (bytesRead > 0) {
--            Util.arrayCopyNonAtomic(buffer, ISO7816.OFFSET_CDATA, globalArrayByte, bufferOffset, bytesRead);
--            bufferOffset += bytesRead;
--            bytesRead = (byte) apdu.receiveBytes(ISO7816.OFFSET_CDATA);
--        }
--    }
--
- }
-diff --git a/simulator/src/test/java/com/licel/jcardsim/samples/GlobalArrayServerApplet.java b/simulator/src/test/java/com/licel/jcardsim/samples/GlobalArrayServerApplet.java
-index 4f13a92..c1a8880 100644
---- a/simulator/src/test/java/com/licel/jcardsim/samples/GlobalArrayServerApplet.java
-+++ b/simulator/src/test/java/com/licel/jcardsim/samples/GlobalArrayServerApplet.java
-@@ -1,115 +1,17 @@
- // SPDX-FileCopyrightText: 2022 Licel Corporation.
- // SPDX-License-Identifier: Apache-2.0
- package com.licel.jcardsim.samples;
--
- import javacard.framework.*;
- import org.globalplatform.GPRegistryEntry;
--
--/**
-- * Global array server applet.
-- *
-- * <p>Supported APDUs:</p>
-- *
-- * <ul>
-- *     <li><code>CLA=0x10 INS=1</code> Create global byte array with size form <code>P1</code> and fill each byte with data from <code>P2</code></li>
-- *     <li><code>CLA=0x10 INS=2</code> Store global byte array value from <code>CData</code></li>
-- * </ul>
-- */
--
- public class GlobalArrayServerApplet extends Applet implements GlobalArrayAccess {
--    private static final byte CLA = 0x10;
--    private static final byte INS_INIT_GLOBAL_ARRAY_BYTE = 0x01;
--    private static final byte INS_WRITE_GLOBAL_ARRAY_BYTE = 0x02;
--
--    private final byte[] transientMemory;
--    private static final short MAX_ALLOWED_GLOBAL_ARRAY_SIZE_BYTES = 64;
--
--    private Object globalArray = null;
--
--    protected GlobalArrayServerApplet() {
--        transientMemory = JCSystem.makeTransientByteArray(MAX_ALLOWED_GLOBAL_ARRAY_SIZE_BYTES, JCSystem.CLEAR_ON_DESELECT);
--        register();
-+    protected GlobalArrayServerApplet() { register(); }
-+    public static void install(byte[] buffer, short offset, byte length) { new GlobalArrayServerApplet(); }
-+    public void process(APDU apdu) {
-+        if (!selectingApplet()) ISOException.throwIt(ISO7816.SW_INS_NOT_SUPPORTED);
-     }
--
--    public static void install(byte[] bArray, short bOffset, byte bLength)
--            throws ISOException {
--        new GlobalArrayServerApplet();
--    }
--
--    @Override
--    public void process(APDU apdu) throws ISOException {
--        if (selectingApplet()) {
--            return;
--        }
--
--        byte[] buffer = apdu.getBuffer();
--
--        // Verify CLA
--        if (buffer[ISO7816.OFFSET_CLA] != CLA) {
--            ISOException.throwIt(ISO7816.SW_CLA_NOT_SUPPORTED);
--        }
--
--        switch (buffer[ISO7816.OFFSET_INS]) {
--            case INS_INIT_GLOBAL_ARRAY_BYTE:
--                initGlobalArrayByte(apdu);
--                return;
--            case INS_WRITE_GLOBAL_ARRAY_BYTE:
--                writeGlobalArrayByte(apdu);
--                return;
--
--            default:
--                ISOException.throwIt(ISO7816.SW_INS_NOT_SUPPORTED);
--
--        }
--    }
--
--    public Shareable getShareableInterfaceObject(AID clientAID, byte parameter) {
--        return this;
--    }
--
--
--    private void initGlobalArrayByte(APDU apdu) {
--        byte[] buffer = apdu.getBuffer();
--        byte size = buffer[ISO7816.OFFSET_P1];
--
--        if ((size > MAX_ALLOWED_GLOBAL_ARRAY_SIZE_BYTES) || (size == 0)) {
--            ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
--        }
--
--        byte init_val = buffer[ISO7816.OFFSET_P2];
--        globalArray = JCSystem.makeGlobalArray(JCSystem.ARRAY_TYPE_BYTE, size);
--        for (byte i = 0; i < size; i++) {
--            ((byte[]) globalArray)[i] = init_val;
--        }
--    }
--
--    private void writeGlobalArrayByte(APDU apdu) {
--        byte[] buffer = apdu.getBuffer();
--        byte numBytes = buffer[ISO7816.OFFSET_LC];
--        if ((numBytes > MAX_ALLOWED_GLOBAL_ARRAY_SIZE_BYTES) || (numBytes == 0)) {
--            ISOException.throwIt(ISO7816.SW_WRONG_LENGTH);
--        }
--
--        byte bytesRead = (byte) apdu.setIncomingAndReceive();
--        byte bufferOffset = 0;
--
--        while (bytesRead > 0) {
--            Util.arrayCopyNonAtomic(buffer, ISO7816.OFFSET_CDATA, transientMemory, bufferOffset, bytesRead);
--            bufferOffset += bytesRead;
--            bytesRead = (byte) apdu.receiveBytes(ISO7816.OFFSET_CDATA);
--        }
--
--        for (byte i = 0; i < numBytes; i++) {
--            ((byte[]) globalArray)[i] = transientMemory[i];
--        }
--    }
--
--    @Override
--    public Object getGlobalArrayRef(GPRegistryEntry caller) {
--        // caller's AID must equal invoking context (captured at construction, not query)
--        if (!caller.getAID().equals(JCSystem.getPreviousContextAID())) {
--            ISOException.throwIt((short) 0x6FEE);
--        }
--        return globalArray;
-+    public Shareable getShareableInterfaceObject(AID client, byte parameter) { return this; }
-+    public void fill(GPRegistryEntry caller, byte[] buffer, byte value) {
-+        if (!caller.getAID().equals(JCSystem.getPreviousContextAID())) ISOException.throwIt((short) 0x6fee);
-+        Util.arrayFillNonAtomic(buffer, (short) 0, (short) buffer.length, value);
-     }
- }
+ 
+     /**
 diff --git a/simulator/src/test/java/com/licel/jcardsim/base/GlobalArrayLifetimeTest.java b/simulator/src/test/java/com/licel/jcardsim/base/GlobalArrayLifetimeTest.java
 new file mode 100644
+index 0000000..02c279e
 --- /dev/null
 +++ b/simulator/src/test/java/com/licel/jcardsim/base/GlobalArrayLifetimeTest.java
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,75 @@
 +// SPDX-FileCopyrightText: 2026 Open Physical Foundation
 +// SPDX-License-Identifier: Apache-2.0
 +package com.licel.jcardsim.base;
 +
 +import apdu4j.core.CommandAPDU;
-+import com.licel.jcardsim.utils.AIDUtil;
 +import com.licel.jcardsim.samples.GlobalArrayLifetimeApplet;
++import com.licel.jcardsim.utils.AIDUtil;
 +import javacard.framework.*;
 +import org.testng.annotations.Test;
++import pro.javacard.engine.JavaCardEngine;
++import pro.javacard.engine.globalplatform.Context;
++
 +import java.lang.reflect.Field;
 +import java.util.List;
++
 +import static org.testng.Assert.*;
 +
 +public class GlobalArrayLifetimeTest {
 +    @Test
 +    public void repeatedCommandsAndExceptionalExitReleaseGlobalsButKeepOrdinaryTransientArrays() throws Exception {
-+        Simulator simulator = new Simulator();
++        Simulator simulator = (Simulator) JavaCardEngine.create();
 +        AID aid = AIDUtil.create("A0000001234501");
 +        simulator.installApplet(aid, GlobalArrayLifetimeApplet.class);
 +        TransientMemory memory = simulator.getTransientMemory();
@@ -666,8 +312,8 @@ new file mode 100644
 +    @Test
 +    public void releasedGlobalsAreZeroedAndResetPreservesOrdinaryArrayRegistration() throws Exception {
 +        TransientMemory memory = new TransientMemory();
-+        byte[] ordinary = memory.makeByteArray((short) 8, JCSystem.CLEAR_ON_RESET);
-+        byte[] temporary = (byte[]) memory.makeGlobalArray(JCSystem.ARRAY_TYPE_BYTE, (short) 1024);
++        byte[] ordinary = memory.makeByteArray((short) 8, JCSystem.CLEAR_ON_RESET, Context.JCRE);
++        byte[] temporary = (byte[]) memory.makeTemporaryGlobalArray(JCSystem.ARRAY_TYPE_BYTE, (short) 1024);
 +        ordinary[0] = 3;
 +        temporary[0] = 9;
 +        assertEquals(memory.isTransient(temporary), JCSystem.CLEAR_ON_RESET);
@@ -685,20 +331,27 @@ new file mode 100644
 +        field.setAccessible(true);
 +        return ((List<?>) field.get(memory)).size();
 +    }
-+
 +}
 diff --git a/simulator/src/test/java/com/licel/jcardsim/samples/GlobalArrayLifetimeApplet.java b/simulator/src/test/java/com/licel/jcardsim/samples/GlobalArrayLifetimeApplet.java
 new file mode 100644
+index 0000000..5d3b860
 --- /dev/null
 +++ b/simulator/src/test/java/com/licel/jcardsim/samples/GlobalArrayLifetimeApplet.java
-@@ -0,0 +1,17 @@
+@@ -0,0 +1,24 @@
 +// SPDX-FileCopyrightText: 2026 Open Physical Foundation
 +// SPDX-License-Identifier: Apache-2.0
 +package com.licel.jcardsim.samples;
++
 +import javacard.framework.*;
++
 +public class GlobalArrayLifetimeApplet extends Applet {
 +    private final byte[] ordinary = JCSystem.makeTransientByteArray((short) 1, JCSystem.CLEAR_ON_RESET);
-+    public static void install(byte[] data, short offset, byte length) { new GlobalArrayLifetimeApplet().register(); }
++
++    public static void install(byte[] data, short offset, byte length) {
++        new GlobalArrayLifetimeApplet().register();
++    }
++
++    @Override
 +    public void process(APDU apdu) {
 +        if (selectingApplet()) return;
 +        byte[] global = (byte[]) JCSystem.makeGlobalArray(JCSystem.ARRAY_TYPE_BYTE, (short) 1152);
@@ -711,9 +364,10 @@ new file mode 100644
 +}
 diff --git a/simulator/src/test/java/pro/javacard/engine/globalplatform/Scp03ResponseProtectionTest.java b/simulator/src/test/java/pro/javacard/engine/globalplatform/Scp03ResponseProtectionTest.java
 new file mode 100644
+index 0000000..009f284
 --- /dev/null
 +++ b/simulator/src/test/java/pro/javacard/engine/globalplatform/Scp03ResponseProtectionTest.java
-@@ -0,0 +1,77 @@
+@@ -0,0 +1,79 @@
 +// SPDX-FileCopyrightText: 2026 Open Physical Foundation
 +// SPDX-License-Identifier: Apache-2.0
 +package pro.javacard.engine.globalplatform;
@@ -722,12 +376,14 @@ new file mode 100644
 +import org.bouncycastle.util.encoders.Hex;
 +import org.globalplatform.SecureChannel;
 +import org.testng.annotations.Test;
++
 +import java.lang.reflect.Field;
 +import java.util.Arrays;
++
 +import static org.testng.Assert.*;
 +
 +public class Scp03ResponseProtectionTest {
-+    // Recorded OpenPhysical.Net/vectors/scp03_vectors.json discovery exchange.
++    // Recorded independent SCP03 R-MAC + R-ENC discovery exchange vector.
 +    @Test
 +    public void responseEncryptionAndMacMatchRecordedIndependentTrace() throws Exception {
 +        var channel = fixture();

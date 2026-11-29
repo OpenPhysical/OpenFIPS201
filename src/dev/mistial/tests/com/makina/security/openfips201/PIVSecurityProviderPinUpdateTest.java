@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.security.MessageDigest;
 import java.util.Arrays;
 import javacard.framework.ISO7816;
@@ -44,9 +43,7 @@ class PIVSecurityProviderPinUpdateTest {
   @BeforeEach
   void enterCardContext() throws Exception {
     engine = JavaCardEngine.create();
-    Method asCurrent = engine.getClass().getMethod("asCurrent");
-    asCurrent.setAccessible(true);
-    engineContext = (AutoCloseable) asCurrent.invoke(engine);
+    engineContext = TestAppletContext.enter(engine);
     cvm = Mockito.mock(CVM.class);
     gp = Mockito.mockStatic(GPSystem.class);
     gp.when(() -> GPSystem.getCVM(GPSystem.CVM_GLOBAL_PIN)).thenReturn(cvm);

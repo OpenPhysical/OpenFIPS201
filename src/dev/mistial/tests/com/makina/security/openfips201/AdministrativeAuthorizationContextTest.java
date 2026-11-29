@@ -2,7 +2,6 @@ package com.makina.security.openfips201;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import java.lang.reflect.Method;
 import org.globalplatform.CVM;
 import org.globalplatform.GPSystem;
 import org.junit.jupiter.api.AfterEach;
@@ -21,9 +20,7 @@ class AdministrativeAuthorizationContextTest {
   @BeforeEach
   void setup() throws Exception {
     JavaCardEngine engine = JavaCardEngine.create();
-    Method current = engine.getClass().getMethod("asCurrent");
-    current.setAccessible(true);
-    context = (AutoCloseable) current.invoke(engine);
+    context = TestAppletContext.enter(engine);
     gp = Mockito.mockStatic(GPSystem.class);
     CVM cvm = Mockito.mock(CVM.class);
     gp.when(() -> GPSystem.getCVM(GPSystem.CVM_GLOBAL_PIN)).thenReturn(cvm);

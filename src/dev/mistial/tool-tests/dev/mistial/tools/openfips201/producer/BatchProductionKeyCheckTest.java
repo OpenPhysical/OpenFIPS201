@@ -149,14 +149,17 @@ class BatchProductionKeyCheckTest {
 
   @Test
   void subjectsMustFitTheSamLimits() {
-    StringBuilder longName = new StringBuilder();
-    for (int i = 0; i < 90; i++) {
-      longName.append('X');
+    StringBuilder partA = new StringBuilder();
+    StringBuilder partB = new StringBuilder();
+    for (int i = 0; i < 50; i++) {
+      partA.append('X');
+      partB.append('Y');
     }
     IllegalArgumentException failure =
         assertThrows(
             IllegalArgumentException.class,
-            () -> BatchRules.requireF9SubjectFits("CN=" + longName + ",O=Long", 1234));
+            () ->
+                BatchRules.requireF9SubjectFits("CN=" + partA + ",OU=" + partB + ",O=Long", 1234));
     assertTrue(failure.getMessage().contains("octets"), failure.getMessage());
     BatchRules.requireF9SubjectFits("CN=BigCorp F9,O=BigCorp", 1234);
   }

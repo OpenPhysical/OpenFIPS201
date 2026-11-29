@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.Arrays;
 import javacard.framework.ISO7816;
 import javacard.framework.ISOException;
@@ -24,8 +23,7 @@ class DERWriterTest {
 
   @BeforeEach
   void enterEngine() throws Exception {
-    Method asCurrent = engine.getClass().getMethod("asCurrent");
-    context = (AutoCloseable) asCurrent.invoke(engine);
+    context = TestAppletContext.enter(engine);
     writer = new DERWriter();
   }
 

@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
-import java.lang.reflect.Method;
 import javacard.framework.ISO7816;
 import javacard.framework.ISOException;
 import org.junit.jupiter.api.Test;
@@ -73,7 +72,6 @@ class PIVKeyObjectGenerateTest {
   }
 
   private AutoCloseable enterEngineContext() throws Exception {
-    Method asCurrent = engine.getClass().getMethod("asCurrent");
-    return (AutoCloseable) asCurrent.invoke(engine);
+    return TestAppletContext.enter(engine);
   }
 }

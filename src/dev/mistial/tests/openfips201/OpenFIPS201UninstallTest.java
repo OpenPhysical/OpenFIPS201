@@ -44,7 +44,7 @@ import org.mockito.Mockito;
  * A second instance of the package owns separate objects and shares no mutable state.
  */
 class OpenFIPS201UninstallTest extends OpenFIPS201TestSupport {
-  private static final byte[] SECOND_AID_BYTES = hex("A00000030800001000010002");
+  private static final byte[] SECOND_AID_BYTES = hex("A000000308000010000200");
   private static final AID SECOND_AID =
       new AID(SECOND_AID_BYTES, (short) 0, (byte) SECOND_AID_BYTES.length);
   private static final String[] SHARED_SERVICES = {
