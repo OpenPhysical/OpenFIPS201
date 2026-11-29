@@ -291,6 +291,29 @@ class OpenFIPS201CommandChainingConformanceTest extends OpenFIPS201TestSupport {
         });
   }
 
+  @Test
+  void emptySingleFrameAndChainedCommandsAreRejected() {
+    assertSw(0x6A80, transmit(0x00, 0x87, 0x07, 0x9A), "empty single-frame GENERAL AUTHENTICATE");
+    assertSw(0x9000, transmit(0x10, 0x87, 0x07, 0x9A), "first empty chained GENERAL AUTHENTICATE");
+    assertSw(0x6A80, transmit(0x00, 0x87, 0x07, 0x9A), "final empty chained GENERAL AUTHENTICATE");
+
+    assertSw(0x6A80, transmit(0x80, 0x25, 0x01, 0x9B), "unauthenticated empty ADMIN UPDATE KEY");
+    assertSw(0x9000, transmit(0x90, 0x25, 0x01, 0x9B), "first empty chained ADMIN UPDATE KEY");
+    assertSw(0x6A80, transmit(0x80, 0x25, 0x01, 0x9B), "final empty chained ADMIN UPDATE KEY");
+
+    assertSw(0x6A80, transmit(0x00, 0x47, 0x00, 0x9A), "empty single-frame GENERATE");
+    assertSw(0x9000, transmit(0x10, 0x47, 0x00, 0x9A), "first empty chained GENERATE");
+    assertSw(0x6A80, transmit(0x00, 0x47, 0x00, 0x9A), "final empty chained GENERATE");
+
+    withMockedScp(
+        () -> {
+          assertSw(0x9000, selectApplet(), "SELECT before empty PUT DATA admin");
+          assertSw(0x6A80, transmit(0x84, 0xDB, 0xFF, 0xFF), "empty single-frame PUT DATA admin");
+          assertSw(0x9000, transmit(0x94, 0xDB, 0xFF, 0xFF), "first empty chained PUT DATA admin");
+          assertSw(0x6A80, transmit(0x84, 0xDB, 0xFF, 0xFF), "final empty chained PUT DATA admin");
+        });
+  }
+
   private void createObject(byte[] id, int capacity) {
     withMockedScp(
         () -> {

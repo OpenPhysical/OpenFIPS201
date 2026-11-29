@@ -145,8 +145,12 @@ final class PIVAuthenticationCommandHandler {
     // of the chain to process, otherwise it will return the length of the large CDATA buffer
     length = chainBuffer.processIncomingAPDU(buffer, offset, length, scratch, ZERO);
 
-    // If the length is zero, just return so the caller can keep sending
-    if (length == 0) return length;
+    // If the chain is still open, return so the caller can send the remaining frames.
+    if (chainBuffer.isIncomingApduActive()) return ZERO;
+    if (length == ZERO) {
+      authenticateReset();
+      ISOException.throwIt(ISO7816.SW_WRONG_DATA);
+    }
 
     // If we got this far, the scratch buffer now contains the incoming DATA. Keep in mind that the
     // original buffer still contains the APDU header.
@@ -1179,17 +1183,12 @@ final class PIVAuthenticationCommandHandler {
 
     byte keyReference = buffer[ISO7816.OFFSET_P2];
 
-    // Zero is also the chain buffer's "more frames expected" sentinel. Reject an actually empty
-    // single-frame command before entering the chaining API so it cannot return a false success.
-    if (length == ZERO
-        && (buffer[ISO7816.OFFSET_CLA] & ChainBuffer.CLA_CHAINING) == ZERO
-        && !chainBuffer.isIncomingApduActive()) {
-      ISOException.throwIt(ISO7816.SW_WRONG_DATA);
-    }
-
     // SP 800-73-5 Part 2 Table 2 requires this command to support command chaining.
     length = chainBuffer.processIncomingAPDU(buffer, offset, length, scratch, ZERO);
-    if (length == ZERO) return ZERO;
+    if (chainBuffer.isIncomingApduActive()) return ZERO;
+    if (length == ZERO) {
+      ISOException.throwIt(ISO7816.SW_WRONG_DATA);
+    }
     buffer = scratch;
     offset = ZERO;
 

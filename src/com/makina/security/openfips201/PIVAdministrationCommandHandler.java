@@ -404,8 +404,11 @@ final class PIVAdministrationCommandHandler {
     // to of the chain to process, otherwise it will return the length of the large CDATA buffer
     length = chainBuffer.processIncomingAPDU(buffer, offset, length, scratch, ZERO);
 
-    // If the length is zero, just return so the caller can keep sending
-    if (length == 0) return;
+    // If the chain is still open, return so the caller can send the remaining frames.
+    if (chainBuffer.isIncomingApduActive()) return;
+    if (length == ZERO) {
+      ISOException.throwIt(ISO7816.SW_WRONG_DATA);
+    }
 
     // If we got this far, the scratch buffer now contains the incoming command. Keep in mind that
     // the original buffer still contains the APDU header.
@@ -551,8 +554,11 @@ final class PIVAdministrationCommandHandler {
     // octets with its sequence, element and algorithm headers.
     length = chainBuffer.processIncomingAPDU(buffer, offset, length, scratch, ZERO);
 
-    // If the length is zero, just return so the caller can keep sending
-    if (length == 0) return;
+    // If the chain is still open, return so the caller can send the remaining frames.
+    if (chainBuffer.isIncomingApduActive()) return;
+    if (length == ZERO) {
+      ISOException.throwIt(ISO7816.SW_WRONG_DATA);
+    }
 
     // Proprietary UPDATE KEY uses P1=01 and carries the PIV algorithm reference in tag 80 before
     // the existing single-element key-update sequence.
