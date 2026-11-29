@@ -82,6 +82,7 @@ is covered, contact us before proceeding.
 
 ## Related documentation
 
-[`SECURITY_NOTES.md`](SECURITY_NOTES.md) contains technical security notes for
-the implementation. Conformance and validation status is documented separately
-in the repository's test and certification documentation.
+[`docs/SECURITY_ARCHITECTURE.md`](docs/SECURITY_ARCHITECTURE.md) contains the technical security
+architecture and implementation invariants. Conformance and validation status is documented
+separately in [`docs/CONFORMANCE_AND_NPIVP.md`](docs/CONFORMANCE_AND_NPIVP.md) and
+[`docs/PRODUCTION_QUALIFICATION.md`](docs/PRODUCTION_QUALIFICATION.md).

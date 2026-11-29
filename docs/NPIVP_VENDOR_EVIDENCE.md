@@ -94,7 +94,7 @@ Related: [CONFORMANCE_AND_NPIVP.md](CONFORMANCE_AND_NPIVP.md).
 | VE05.36.01    | Invalid alg/key ref → `6A86` (or product’s specified SW where 73-5 distinguishes `6A88`) | Draft  | Document exact status words for invalid P1/P2 combinations (the OpenPhysical fork uses `6A88` for unknown key reference and `6A86` for incorrect P1/P2 in several paths — align statements with measured SW).                                                                                            |
 | VE05.36A.01   | Invalid command data → `6A80`                                                            | Draft  | Malformed Dynamic Authentication Template / TLV → `6A80`.                                                                                                                                                                                                                                                |
 | VE05.36B.01   | PIN-protected key without prior PIN → `6982`                                             | Draft  | GENERAL AUTHENTICATE on PIN-gated keys without satisfied PIN returns `6982`.                                                                                                                                                                                                                             |
-| VE05.36C.01   | Interrupted GENERAL AUTHENTICATE chain rolls back                                        | Draft  | `OpenFIPS201GeneralAuthenticateSymmetricTest.unrelatedCommandAbortsIncompleteGeneralAuthenticateChain` proves that VERIFY executes after interruption, the abandoned fragment cannot resume, and a fresh GENERAL AUTHENTICATE succeeds. Attach the profile-matrix JUnit log to the frozen CAP evidence.  |
+| VE05.36C.01   | Interrupted GENERAL AUTHENTICATE chain rolls back                                        | Draft  | An unrelated command sent mid-chain aborts the incomplete `GENERAL AUTHENTICATE` chain, executes normally, prevents resuming the abandoned fragment, and allows a fresh `GENERAL AUTHENTICATE` to succeed. Attach the profile-matrix JUnit log to the frozen CAP evidence. |
 | VE05.37.01    | PUT DATA format and parameters                                                           | Draft  | PIV PUT DATA uses P1=`3F`, P2=`FF`, tag list `5C` + data `53` (and Discovery/biometric addressing as implemented). Proprietary administrative create, delete, and configuration operations use P1=`FF`, P2=`FF` under GlobalPlatform secure channel. See `docs/asn1/` and the pre-personalization guide. |
 | VE05.38.01    | Implemented algorithm identifiers                                                        | Draft  | Same list as VE03.01.01, filtered to the listing matrix.                                                                                                                                                                                                                                                 |
 | VE05.41-R4.01 | Whether secure messaging is implemented                                                  | Draft  | **Yes** — OPACITY VCI secure messaging; one of CS2 or CS7 per CAP build (`vci.suite`).                                                                                                                                                                                                                   |
@@ -104,32 +104,14 @@ Related: [CONFORMANCE_AND_NPIVP.md](CONFORMANCE_AND_NPIVP.md).
 
 ## How to use this checklist in a listing package
 
-1. Freeze the **CAP build** (source commit, exact CAP SHA-256, profile sidecar,
-   Java Card platform, `vci.suite`, and attestation on/off).
-2. Freeze the **personalisation profile** (object list, ACRs, keys, algorithms).
-3. For each VE row you will mark Pass on the Test Summary, copy a final
-   statement into the formal vendor document and attach the test log that
-   demonstrates it.
-4. Mark OCC N/A. Mark Intermediate CVC, Key History, Global PIN, etc. as N/A
-   unless that feature is truly in the claimed configuration.
-5. Keep SP 800-85B data-model evidence in a separate annex (personalisation
-   golden values + Data Model Tester results); VE rows above are primarily
-   interface and documentation evidence.
-6. Retain the exact formal Test Runner version and configuration, unfiltered
-   applicable results, reader/card-platform identity, and contact/contactless
-   logs. Development configs and the repository headless harness are not formal
-   listing evidence.
-7. Attach multi-application SELECT evidence covering repeated PIV selection,
-   another real installed application, PIV re-selection, and a nonexistent AID.
-8. Attach a complete claimed key-reference × algorithm × role × operation
-   matrix. One representative key slot or algorithm does not prove another.
-9. Attach the external Data Model Tester report and actual personalised-card
-   captures. The checked-in deterministic corpus records issuer inputs only.
+Follow the four external release and validation gates in
+[CONFORMANCE_AND_NPIVP.md](CONFORMANCE_AND_NPIVP.md) when assembling a submission:
 
-## Document control
-
-| Field        | Value                                                |
-| ------------ | ---------------------------------------------------- |
-| Applies to   | OpenFIPS201 OpenPhysical fork only                   |
-| Companion    | [CONFORMANCE_AND_NPIVP.md](CONFORMANCE_AND_NPIVP.md) |
-| Code changes | None required by this document                       |
+1. Freeze the CAP build (source commit, CAP SHA-256, profile sidecar, target platform, `vci.suite`,
+   and attestation flag) and the personalisation profile (object list, ACRs, keys, algorithms).
+2. For each VE row marked Pass on the Test Summary, copy a final vendor statement into the
+   submission package and attach the corresponding test log.
+3. Mark OCC N/A, and mark optional features (Intermediate CVC, Key History, Global PIN) N/A unless
+   explicitly present in the claimed configuration.
+4. Keep SP 800-85B data-model evidence (golden values and external Data Model Tester reports) in a
+   separate annex alongside the physical-card NIST Test Runner logs.

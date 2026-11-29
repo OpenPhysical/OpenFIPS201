@@ -52,9 +52,10 @@ The OpenPhysical fork adds and changes the following applet behavior, tooling, a
   the host ledger, ledger audit, trust export and attestation verification
 - Java Card 3.0.5 targeting with maintained build, test, coverage, and dependency tooling
 
-Detailed requirement mappings and residual limits are in
-[Conformance and NPIVP](docs/CONFORMANCE_AND_NPIVP.md) and
-[Validation Status and Deployment Gaps](docs/FIPS_AND_TEST_GAPS.md).
+Detailed requirement mappings, security invariants, and residual limits are in
+[Security Architecture](docs/SECURITY_ARCHITECTURE.md),
+[Conformance and NPIVP](docs/CONFORMANCE_AND_NPIVP.md), and
+[Production Qualification](docs/PRODUCTION_QUALIFICATION.md).
 
 ## Quick Start
 
@@ -138,8 +139,8 @@ Examples:
 # Standard profile, CS7, attestation enabled
 ant -f build/build.xml compile -Dvci.suite=CS7
 
-# FIPS profile, CS2, attestation disabled
-ant -f build/build.xml compile-fips -Dvci.suite=CS2 -Dattestation.enabled=false
+# FIPS profile, CS2, attestation disabled (see build/fips-platforms/README.md)
+ant -f build/build.xml compile-fips -Dfips.platform=test-jcard -Dvci.suite=CS2 -Dattestation.enabled=false
 ```
 
 Each CAP contains only the code its variant uses. FIPS-only code (the power-up self-tests in
@@ -311,7 +312,8 @@ ant -f build/build.xml test-all
 ```
 
 This target covers standard and FIPS profiles, CS2 and CS7, and attestation enabled and disabled,
-then runs the SignalR bridge test, `test-sam` with slow tests, and `test-host`.
+then runs the SignalR protocol contract test (`test-signalr-contract`), `test-sam` with slow tests,
+and `test-host`.
 
 `ant -f build/build.xml coverage` (a separate CI job) measures JaCoCo coverage for three profiles
 that together compile every preprocessor branch (standard CS2 with attestation, standard CS7
@@ -320,14 +322,13 @@ profile, with separate per-class floors for the security-critical applet classes
 defined in `build/build.xml`. Formal card-interface and data-model validation still requires the
 applicable NIST suites and the intended card platform.
 
-Useful references:
+Useful references (see [docs/README.md](docs/README.md) for the full index):
 
+- [Security Architecture](docs/SECURITY_ARCHITECTURE.md) and [Security Policy](SECURITY.md)
 - [Attestation](docs/ATTESTATION.md) and [Issuer SAM](docs/ISSUER_SAM.md)
 - [Issuer Tool](docs/OPENFIPS201_TOOL.md) and [Production Qualification](docs/PRODUCTION_QUALIFICATION.md)
-- [Conformance and NPIVP](docs/CONFORMANCE_AND_NPIVP.md)
-- [NPIVP Vendor Evidence](docs/NPIVP_VENDOR_EVIDENCE.md)
-- [Validation Status and Gaps](docs/FIPS_AND_TEST_GAPS.md)
-- [PIV Test Runner](tools/piv_test_runner/README.md)
+- [Conformance and NPIVP](docs/CONFORMANCE_AND_NPIVP.md) and [NPIVP Vendor Evidence](docs/NPIVP_VENDOR_EVIDENCE.md)
+- [Conformance Provisioning](docs/CONFORMANCE_PROVISIONING.md) and [PIV Test Runner](tools/piv_test_runner/README.md)
 
 ## Deployment Limits
 

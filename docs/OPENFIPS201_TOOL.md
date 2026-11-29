@@ -7,6 +7,7 @@ conformance provisioning.
 Run it through Ant:
 
 ```sh
+ant -f build/build.xml openfips201-tool -Dargs="--version"
 ant -f build/build.xml openfips201-tool -Dargs="--help"
 ant -f build/build.xml openfips201-tool -Dargs="<command> --help"
 ```
@@ -20,10 +21,13 @@ Card and SAM targets are explicit:
 ```text
 pcsc:<reader name fragment>
 signalr:<endpoint>
+emulator:<id>
 ```
 
-A reader fragment must match exactly one reader name, or one reader name exactly; an ambiguous
-fragment is refused.
+`emulator:<id>` addresses an in-process `LocalEmulatorFixture` used by self-contained Java test
+harnesses. `CardTarget.isEmulatorTarget()` treats both `signalr:` and `emulator:` as emulator
+targets. A `pcsc:` reader fragment must match exactly one reader name, or one reader name exactly;
+an ambiguous fragment is refused.
 
 Exit status: `0` success, `1` failure (any error), `2` usage error. `card produce`, `ledger verify`,
 `root audit-ledger` and `attestation verify` define more specific codes below.
@@ -295,7 +299,7 @@ token.
 
 One key serves every batch and SAM of the IIN. Its compromise exposes the batch and issuance value
 of every OPID of the IIN; with a batch's LCG record, that batch's future OPIDs become predictable.
-See [SECURITY_NOTES.md](../SECURITY_NOTES.md#opid-sequence-secrecy). The key cannot be replaced for
+See [SECURITY_ARCHITECTURE.md](SECURITY_ARCHITECTURE.md#opid-sequence-secrecy). The key cannot be replaced for
 an IIN without breaking cross-batch uniqueness; back it up with `backup-key`.
 
 ### sam personalize
@@ -723,27 +727,19 @@ SPKI, the expected OPID and the expected build, CAP and CPLC hashes. Exit `0` va
 
 ## Emulator
 
-The emulator connects outbound to `OpenPhysical.Emulator.Host`, a loopback-only
-ASP.NET Core HTTPS fixture relay. Build that host in the adjacent .NET repository
-before running `ant -f build/build.xml test-signalr-integration` with JDK 17. The
-Java integration fixture creates isolated TLS certificates, distinct random device
-and controller credentials, identities and relay processes, then removes them on
-shutdown. The .NET emulator test fixture performs the equivalent setup.
+Repository tests (`ant -f build/build.xml test-host`) run self-contained in-process emulators via
+`LocalEmulatorFixture` (`emulator:<id>`), and `ant -f build/build.xml test-signalr-contract`
+verifies the SignalR wire contract offline with no external host required.
 
-For a manually managed fixture, set `OPENPHYSICAL_EMULATOR_URL` to the HTTPS origin,
-`OPENPHYSICAL_EMULATOR_SERVER_CERT` to its trusted DER/PEM server certificate, and
-provide the `OPENPHYSICAL_EMULATOR_` settings `DEVICE_TOKEN`, `CONTROLLER_TOKEN`,
-`ORGANIZATION_ID`, `JOB_ID`, `READER_ID`, `CARD_INSTANCE_ID`, `STATION_ID`,
-`DEVICE_STATION_ID`, and `ACTOR_ID`. Tokens are distinct random values of at least
-32 characters; identifiers are nonempty UUIDs. Configure the host's Kestrel default
-PFX certificate path/password through standard ASP.NET Core environment settings.
-Credentials stay in environment/configuration and never appear in endpoint URLs.
-Java validates the configured certificate and hostname; no TLS bypass is enabled.
-The controller can read authenticated `GET /emulator` metadata and presence without
-acquiring or resetting the card session. This fixture authority is not production
-operator authentication.
+To connect `emulator serve` to an external OpenPhysical Messaging HTTPS SignalR relay, configure
+`OPENPHYSICAL_EMULATOR_URL` (the HTTPS origin), `OPENPHYSICAL_EMULATOR_SERVER_CERT` (trusted
+DER/PEM server certificate), and the `OPENPHYSICAL_EMULATOR_` settings `DEVICE_TOKEN`,
+`CONTROLLER_TOKEN`, `ORGANIZATION_ID`, `JOB_ID`, `READER_ID`, `CARD_INSTANCE_ID`, `STATION_ID`,
+`DEVICE_STATION_ID`, and `ACTOR_ID`. Tokens are distinct random values of at least 32 characters;
+identifiers are nonempty UUIDs. Credentials stay in environment/configuration and never appear in
+endpoint URLs. Java validates the configured certificate and hostname with no TLS bypass.
 
-After starting the relay, connect the selected Java emulator:
+After starting an external relay, connect the selected Java emulator:
 
 ```sh
 ant -f build/build.xml openfips201-tool -Dargs='emulator serve --endpoint https://localhost:5555/openphysical/messaging --applet piv'
@@ -752,7 +748,8 @@ ant -f build/build.xml openfips201-tool -Dargs='emulator serve --endpoint https:
 
 `--applet` registers the PIV applet (`piv`, default) or the Issuer SAM (`sam`). The emulator starts
 as stock: the class is registered but no instance is installed. `card produce` installs the PIV
-applet without loading a CAP on `signalr:` targets; `sam personalize --install` installs the SAM. The
+applet without loading a CAP on emulator (`signalr:` / `emulator:`) targets; `sam personalize
+--install` installs the SAM. The
 emulator uses the GlobalPlatform test SCP03 key unless `--scp03-key` is given. A full issuance needs
 two emulators, one per applet.
 

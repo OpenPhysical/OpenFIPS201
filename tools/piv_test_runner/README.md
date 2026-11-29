@@ -159,6 +159,6 @@ by git.
 The harness builds a local compatibility overlay for NIST 5.0.1 classes that
 use Bouncy Castle 1.56 APIs. It does not modify the installed NIST jars.
 
-Repository conformance coverage and remaining gaps are tracked in
+Repository conformance coverage and qualification gates are tracked in
 [`docs/CONFORMANCE_AND_NPIVP.md`](../../docs/CONFORMANCE_AND_NPIVP.md) and
-[`docs/FIPS_AND_TEST_GAPS.md`](../../docs/FIPS_AND_TEST_GAPS.md).
+[`docs/PRODUCTION_QUALIFICATION.md`](../../docs/PRODUCTION_QUALIFICATION.md).

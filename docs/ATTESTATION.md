@@ -137,8 +137,8 @@ stores the certificate in the container `53 82 LL LL 70 82 LL LL <cert> 71 01 00
 | `6982` | No encrypted and MACed secure channel, or element `86` / `87` (F9 import)   |
 | `6A88` | F9 is not defined, or P1 is not `11`                                        |
 | `6985` | State is not `GENERATED`, F9 has no generated pair, or applet not SELECTABLE |
-| `6700` | Certificate longer than `0x2F8` (760) octets: the command `30 82 LL LL 70 82 LL LL <cert>` overruns the 0x300-octet staging buffer during chain reassembly |
-| `6A84` | Subject longer than 128 octets                                              |
+| `6700` | Command `30 82 LL LL 70 82 LL LL <cert>` overruns the `0x310` (784-octet) staging buffer during chain reassembly |
+| `6A84` | F9 certificate longer than `0x2F8` (760) octets (within the 784-octet staging buffer), or subject longer than 128 octets |
 | `6A80` | Any other element tag, certificate shorter than 256 octets, any profile or binding failure |
 
 Element `86` and `87` (F9 public point and private scalar) are never accepted: F9 key material is
@@ -201,11 +201,12 @@ clears every non-F9 key, every attestable key was generated after the F9 certifi
 - `6A80`: malformed element, malformed or non-canonical DER, profile violation, or key binding
   mismatch; F9 definition with the wrong shape; F9 delete; CREATE OBJECT `5FFF01`.
 - `6A82`: GET DATA `5FFF01` before activation.
-- `6A84`: F9 subject above the supported limit, or generated leaf above the response buffer.
+- `6A84`: F9 certificate longer than `0x2F8` (760) octets (within the 784-octet staging buffer),
+  F9 subject above the supported limit, or generated leaf above the response buffer.
 - `6A86`: invalid attestation slot or parameters.
 - `6A88`: F9 or target key reference not found.
 - `6700`: PROVE nonce length, command data on a certificate request, or an F9 certificate load
-  longer than `0x2F8` octets.
+  overrunning the `0x310` (784-octet) staging buffer.
 
 ## GET STATUS
 

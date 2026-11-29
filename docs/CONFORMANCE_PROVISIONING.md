@@ -178,7 +178,7 @@ fresh plain connection, verifies the PIN, and reassembles each object with ISO 7
 RESPONSE commands before comparing the exact bytes. Certification personalization occurs only
 after every readback succeeds.
 
-Expected MVP checks after load:
+Expected verification checks after load:
 
 1. SELECT PIV AID succeeds.
 2. VERIFY local PIN `123456` succeeds.
@@ -230,14 +230,14 @@ Policy CA G2. Set `defaultAlias=icam test card piv root ca` in `pdval.properties
 intermediate from the ICAM AIA URL or from
 `gsa-icam-card-builder/.../ICAM_CA_and_Signer/` as ordinary copied files.
 
-## Limitations (MVP)
+## Limitations
 
 - VCI / SM key (`04`) and pairing are **not** loaded from ICAM folders; use `VciProvisioning` when SM cases are needed.
 - Attestation authority (`F9`) is not part of the ICAM load path.
 - Negative ICAM profiles, such as a modified CHUID or expired certificate, are loaded without
   correction for deterministic host-side negative tests.
 - Emulator reset clears personalisation; re-run `provision` after restart.
-- The applet is left in the administrative (pre-personalise) lifecycle state so re-provisioning remains possible under SCP.
+- Unless `--certification-profile` is passed, the applet is left in the administrative (pre-personalise) lifecycle state so re-provisioning remains possible under SCP.
 - Provisioning verifies the local PIN and reads every object back through GET DATA, requiring an exact byte match with the source package before reporting success.
 - **FIPS-profile CAP:** the loader maps ICAM objects and keys to the Part 1 contact/contactless ACRs enforced by `FipsPolicy`. GSA card 46 provisions successfully with `9A` and `9C` generated on the card
   (`KeySource.GENERATE_9A_9C`); VCI secure messaging remains a separate profile extension.
