@@ -42,6 +42,7 @@ import javacard.framework.Util;
  */
 final class SamState {
   byte lifecycle;
+  byte secretsCleared;
 
   // Provisioned issuance identity.
   final byte[] issuerDigits; // 4 digit values, most significant first
@@ -171,6 +172,17 @@ final class SamState {
     Util.arrayFillNonAtomic(lcgX, (short) 0, SamConst.LENGTH_DIGITS, (byte) 0);
     Util.arrayFillNonAtomic(jumpA, (short) 0, (short) jumpA.length, (byte) 0);
     Util.arrayFillNonAtomic(jumpC, (short) 0, (short) jumpC.length, (byte) 0);
+  }
+
+  /** Atomically records that every post-TERMINATE secret wipe has completed. */
+  void commitSecretsCleared() {
+    try {
+      JCSystem.beginTransaction();
+      secretsCleared = (byte) 1;
+      JCSystem.commitTransaction();
+    } finally {
+      if (JCSystem.getTransactionDepth() != (byte) 0) JCSystem.abortTransaction();
+    }
   }
 
   //

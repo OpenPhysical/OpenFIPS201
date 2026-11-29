@@ -284,9 +284,13 @@ public final class IssuerSam extends Applet implements AppletEvent, ExtendedLeng
         send(apdu, ledger.terminate());
         return;
       case SamConst.INS_DECIPHER:
-        requireLiveOperator();
-        requireP1P2(p1, p2, (byte) 0, (byte) 0);
-        send(apdu, ledger.decipher(buffer, offset, length));
+        try {
+          requireLiveOperator();
+          requireP1P2(p1, p2, (byte) 0, (byte) 0);
+          send(apdu, ledger.decipher(buffer, offset, length));
+        } finally {
+          Util.arrayFillNonAtomic(buffer, offset, length, (byte) 0);
+        }
         return;
       case SamConst.INS_VOID:
         requireLiveOperator();
@@ -598,11 +602,11 @@ public final class IssuerSam extends Applet implements AppletEvent, ExtendedLeng
 
   private void processSelect(APDU apdu, byte[] buffer) {
     // Complete secret zeroization if power was lost after commitTerminate() committed
-    // LC_TERMINATED.
-    if (state.lifecycle == SamConst.LC_TERMINATED
-        && (crypto.samPrivate.isInitialized() || crypto.fpeKey.isInitialized())) {
+    // LC_TERMINATED before keys and all non-atomic LCG/jump fills finished.
+    if (state.lifecycle == SamConst.LC_TERMINATED && state.secretsCleared == (byte) 0) {
       crypto.clearSamKey();
       state.clearLcgSecrets();
+      state.commitSecretsCleared();
     }
     // FCI: 6F { 80 02 version, 81 01 lifecycle }
     buffer[0] = (byte) 0x6F;

@@ -207,6 +207,7 @@ final class SamLedger {
     } finally {
       crypto.clearSamKey();
       state.clearLcgSecrets();
+      state.commitSecretsCleared();
     }
   }
 
@@ -513,89 +514,95 @@ final class SamLedger {
    * @return response length in the I/O buffer
    */
   short decipher(byte[] buffer, short offset, short length) {
-    short end = (short) (offset + length);
-    short opid = expectPrimitive(buffer, offset, end, (byte) 0x80, SamConst.LENGTH_OPID);
-    if ((short) (opid + SamConst.LENGTH_OPID) != end) ISOException.throwIt(ISO7816.SW_WRONG_DATA);
-    // The 17 digit values are staged at S_FF1_DIGITS - 4: IIN at -4..-1, E at the FF1 numeral.
-    short digits = (short) (SamConst.S_FF1_DIGITS - SamConst.ISSUER_DIGITS);
-    if (!Opid.parse(buffer, opid, scratch, digits)) ISOException.throwIt(ISO7816.SW_WRONG_DATA);
-    if (Util.arrayCompare(
-            scratch, digits, state.issuerDigits, (short) 0, (short) SamConst.ISSUER_DIGITS)
-        != (byte) 0) {
-      Util.arrayFillNonAtomic(scratch, digits, SamConst.LENGTH_OPID, (byte) 0);
-      ISOException.throwIt(SamConst.SW_FOREIGN_IIN);
-    }
-    // The Luhn digit at S_FF1_DIGITS + 12 overlaps the tweak region, which is written next.
-    short tweakLength = Ff1.writeTweak(state, scratch, SamConst.S_FF1_TWEAK);
-    Ff1.decrypt(
-        crypto,
-        scratch,
-        SamConst.S_FF1_DIGITS,
-        SamConst.ENCIPHERED_DIGITS,
-        scratch,
-        SamConst.S_FF1_TWEAK,
-        tweakLength,
-        scratch,
-        SamConst.S_FF1_WORK);
+    try {
+      short end = (short) (offset + length);
+      short opid = expectPrimitive(buffer, offset, end, (byte) 0x80, SamConst.LENGTH_OPID);
+      if ((short) (opid + SamConst.LENGTH_OPID) != end) {
+        ISOException.throwIt(ISO7816.SW_WRONG_DATA);
+      }
+      // The 17 digit values are staged at S_FF1_DIGITS - 4: IIN at -4..-1, E at the FF1 numeral.
+      short digits = (short) (SamConst.S_FF1_DIGITS - SamConst.ISSUER_DIGITS);
+      if (!Opid.parse(buffer, opid, scratch, digits)) {
+        ISOException.throwIt(ISO7816.SW_WRONG_DATA);
+      }
+      if (Util.arrayCompare(
+              scratch, digits, state.issuerDigits, (short) 0, (short) SamConst.ISSUER_DIGITS)
+          != (byte) 0) {
+        ISOException.throwIt(SamConst.SW_FOREIGN_IIN);
+      }
+      // The Luhn digit at S_FF1_DIGITS + 12 overlaps the tweak region, which is written next.
+      short tweakLength = Ff1.writeTweak(state, scratch, SamConst.S_FF1_TWEAK);
+      Ff1.decrypt(
+          crypto,
+          scratch,
+          SamConst.S_FF1_DIGITS,
+          SamConst.ENCIPHERED_DIGITS,
+          scratch,
+          SamConst.S_FF1_TWEAK,
+          tweakLength,
+          scratch,
+          SamConst.S_FF1_WORK);
 
-    short b = SamConst.S_FF1_DIGITS;
-    short cursor = 0;
-    io[cursor++] = (byte) 0x81;
-    io[cursor++] = (byte) SamConst.BATCH_DIGITS;
-    for (short i = 0; i < SamConst.BATCH_DIGITS; i++) {
-      io[cursor++] = (byte) (scratch[(short) (b + i)] + (byte) '0');
-    }
-    boolean sameBatch =
-        Util.arrayCompare(scratch, b, state.batchDigits, (short) 0, (short) SamConst.BATCH_DIGITS)
-            == (byte) 0;
-    io[cursor++] = (byte) 0x82;
-    io[cursor++] = (byte) 0x01;
-    io[cursor++] = sameBatch ? (byte) 0x01 : (byte) 0x00;
-    if (sameBatch) {
-      // X as little-endian digits; then n = index of X on the orbit of x0.
-      for (short i = 0; i < SamConst.CIN_DIGITS; i++) {
-        scratch[(short) (SamConst.S_DEC_X + i)] =
-            scratch[(short) (b + SamConst.BATCH_DIGITS + SamConst.CIN_DIGITS - 1 - i)];
+      short b = SamConst.S_FF1_DIGITS;
+      short cursor = 0;
+      io[cursor++] = (byte) 0x81;
+      io[cursor++] = (byte) SamConst.BATCH_DIGITS;
+      for (short i = 0; i < SamConst.BATCH_DIGITS; i++) {
+        io[cursor++] = (byte) (scratch[(short) (b + i)] + (byte) '0');
       }
-      boolean found =
-          DecimalLcg.recoverIndex(
-              state.jumpA,
-              state.jumpC,
-              state.lcgX0,
-              scratch,
-              SamConst.S_DEC_X,
-              scratch,
-              SamConst.S_DEC_Y,
-              scratch,
-              SamConst.S_DEC_N);
-      if (!found) {
-        clearDecipherScratch();
-        ISOException.throwIt(SamConst.SW_UNEXPECTED);
-      }
-      U32.fromDecimal(
-          scratch, SamConst.S_DEC_N, SamConst.CIN_DIGITS, scratch, SamConst.S_DEC_COUNT);
-      // The 10^8-th issued OPID wraps lcgX back to x0, so recoverIndex returns 0.
-      if (U32.isZero(scratch, SamConst.S_DEC_COUNT, SamConst.LENGTH_U32)
-          && U32.compare(state.issued, (short) 0, SamConst.MODULUS, (short) 0, SamConst.LENGTH_U32)
-              == 0) {
-        Util.arrayCopyNonAtomic(
-            SamConst.MODULUS, (short) 0, scratch, SamConst.S_DEC_COUNT, SamConst.LENGTH_U32);
-      }
-      io[cursor++] = (byte) 0x83;
-      io[cursor++] = (byte) SamConst.LENGTH_U32;
-      cursor =
-          Util.arrayCopyNonAtomic(scratch, SamConst.S_DEC_COUNT, io, cursor, SamConst.LENGTH_U32);
-      boolean issued =
-          !U32.isZero(scratch, SamConst.S_DEC_COUNT, SamConst.LENGTH_U32)
-              && U32.compare(
-                      scratch, SamConst.S_DEC_COUNT, state.issued, (short) 0, SamConst.LENGTH_U32)
-                  <= 0;
-      io[cursor++] = (byte) 0x84;
+      boolean sameBatch =
+          Util.arrayCompare(scratch, b, state.batchDigits, (short) 0, (short) SamConst.BATCH_DIGITS)
+              == (byte) 0;
+      io[cursor++] = (byte) 0x82;
       io[cursor++] = (byte) 0x01;
-      io[cursor++] = issued ? (byte) 0x01 : (byte) 0x00;
+      io[cursor++] = sameBatch ? (byte) 0x01 : (byte) 0x00;
+      if (sameBatch) {
+        // X as little-endian digits; then n = index of X on the orbit of x0.
+        for (short i = 0; i < SamConst.CIN_DIGITS; i++) {
+          scratch[(short) (SamConst.S_DEC_X + i)] =
+              scratch[(short) (b + SamConst.BATCH_DIGITS + SamConst.CIN_DIGITS - 1 - i)];
+        }
+        boolean found =
+            DecimalLcg.recoverIndex(
+                state.jumpA,
+                state.jumpC,
+                state.lcgX0,
+                scratch,
+                SamConst.S_DEC_X,
+                scratch,
+                SamConst.S_DEC_Y,
+                scratch,
+                SamConst.S_DEC_N);
+        if (!found) {
+          ISOException.throwIt(SamConst.SW_UNEXPECTED);
+        }
+        U32.fromDecimal(
+            scratch, SamConst.S_DEC_N, SamConst.CIN_DIGITS, scratch, SamConst.S_DEC_COUNT);
+        // The 10^8-th issued OPID wraps lcgX back to x0, so recoverIndex returns 0.
+        if (U32.isZero(scratch, SamConst.S_DEC_COUNT, SamConst.LENGTH_U32)
+            && U32.compare(
+                    state.issued, (short) 0, SamConst.MODULUS, (short) 0, SamConst.LENGTH_U32)
+                == 0) {
+          Util.arrayCopyNonAtomic(
+              SamConst.MODULUS, (short) 0, scratch, SamConst.S_DEC_COUNT, SamConst.LENGTH_U32);
+        }
+        io[cursor++] = (byte) 0x83;
+        io[cursor++] = (byte) SamConst.LENGTH_U32;
+        cursor =
+            Util.arrayCopyNonAtomic(scratch, SamConst.S_DEC_COUNT, io, cursor, SamConst.LENGTH_U32);
+        boolean issued =
+            !U32.isZero(scratch, SamConst.S_DEC_COUNT, SamConst.LENGTH_U32)
+                && U32.compare(
+                        scratch, SamConst.S_DEC_COUNT, state.issued, (short) 0, SamConst.LENGTH_U32)
+                    <= 0;
+        io[cursor++] = (byte) 0x84;
+        io[cursor++] = (byte) 0x01;
+        io[cursor++] = issued ? (byte) 0x01 : (byte) 0x00;
+      }
+      return cursor;
+    } finally {
+      clearDecipherScratch();
     }
-    clearDecipherScratch();
-    return cursor;
   }
 
   /**
