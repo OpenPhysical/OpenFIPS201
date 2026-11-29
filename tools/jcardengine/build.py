@@ -268,7 +268,7 @@ def _run_locked_maven_build(lock, source, repository, output, java_home, java_ve
         settings = temporary / "settings.xml"
         settings.write_text('<settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"/>')
         environment = dict(os.environ)
-        for variable in ("MAVEN_ARGS", "MAVEN_OPTS", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS", "MAVEN_BASEDIR", "MAVEN_CONFIG", "MAVEN_PROJECTBASEDIR"):
+        for variable in ("MAVEN_ARGS", "MAVEN_OPTS", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS", "MAVEN_BASEDIR", "MAVEN_CONFIG", "MAVEN_PROJECTBASEDIR", "CI"):
             environment.pop(variable, None)
         environment["MAVEN_SKIP_RC"] = "true"
         environment["MAVEN_USER_HOME"] = str(temporary / "maven-home")
