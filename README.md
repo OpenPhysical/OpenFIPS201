@@ -60,13 +60,25 @@ Detailed requirement mappings and residual limits are in
 
 ### Requirements
 
-- JDK 17
-- Apache Ant
-- Internet access for the first test run, so Apache Ivy can resolve test dependencies
+- JDK 17 (with `JAVA_HOME` set to the JDK 17 installation)
+- Python 3 (to build and verify the locked jCardEngine test provider)
+- Apache Ant (or the bundled `tools/ant/bin/ant`)
+- Internet access for the first run, so `tools/jcardengine/build.py` and Apache Ivy can hydrate pinned test dependencies
 
 The repository contains the Java Card SDK and build tools required to produce the CAP.
 
 ### Test and Build
+
+Build the locked jCardEngine provider once before running tests (or see
+[tools/jcardengine/README.md](tools/jcardengine/README.md)):
+
+```sh
+work="$(mktemp -d)"
+python3 tools/jcardengine/build.py prepare-source --source "$work/source"
+python3 tools/jcardengine/build.py hydrate --repository "$work/repo" --source "$work/source" --download
+python3 tools/jcardengine/build.py build --repository "$work/repo" --source "$work/source" --output "$PWD/build/jcardengine/jcard.jar"
+rm -rf "$work"
+```
 
 Run the default test suite:
 
@@ -341,7 +353,7 @@ software must send canonical BER-TLV encodings.
 - `src/dev/mistial/tools/openfips201/`: issuer and provisioning tools
 - `src/dev/mistial/tests/`, `src/dev/mistial/tool-tests/`, `src/dev/mistial/sam-tests/`: applet,
   host-tool and SAM tests
-- `test-vectors/opid/`: OPID, LCG, FF1 and FASC-N vectors shared with OpenPhysical.Net
+- `test-vectors/opid/`: OPID, LCG, FF1 and FASC-N interoperability vectors
 - `build/`: Ant build definition and generated output
 - `docs/`: public operational and conformance documentation
 - `tools/piv_test_runner/`: external validation harness and VCI vector runner

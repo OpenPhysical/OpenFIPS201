@@ -41,7 +41,7 @@ Hydration is the explicit network phase. Building copies only hash-verified lock
 
 A successful build publishes the jar and adjacent provenance JSON. Consumers must validate their matching artifact hash before reuse. Failed Java builds leave the prior output intact. Both artifacts are replaced individually, so interrupted publication requires provenance validation before reuse.
 
-The resulting provider still needs the actual applet profile suites and .NET prepared-stock tests. Synthetic emulator evidence does not qualify physical Java Cards, production HSMs, or complete Java Card firewall enforcement.
+The resulting provider still needs the actual applet profile suites and end-to-end issuance tests. Synthetic emulator evidence does not qualify physical Java Cards, production HSMs, or complete Java Card firewall enforcement.
 
 The builder also hydrates the exact tested ant-javacard v26.05.15 release. The source patch removes Ant's independent mutable download, so Maven offline mode is no longer bypassed by that bootstrap task. A clean-source build must be used to qualify this boundary.
 

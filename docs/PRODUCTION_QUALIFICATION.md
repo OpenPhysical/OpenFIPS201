@@ -316,8 +316,8 @@ Resolved additional dependencies: RxJava 3.0.11, reactive-streams 1.0.3, OkHttp
 and slf4j-api 1.7.25. Existing Gson 2.11.0 overrides SignalR's 2.8.9. RxJava,
 OkHttp, Okio, Kotlin and Gson carry Apache-2.0 terms. OpenFIPS201's own
 `LICENSE.md` covers the applet and Java tools under MIT; these Java dependencies
-remain in that separately executed emulator process. They are not linked into
-OpenPhysical.Net's GPL-2.0/commercial assemblies. Preserve Java dependency
+remain in that separately executed emulator process and are not linked into
+external GPL-2.0/commercial host assemblies. Preserve Java dependency
 license/notice files in emulator distributions. A future proposal to embed
 Apache-2.0 Java components into a GPL-2.0-only combined program requires a fresh
 license review rather than treating this process boundary as an exception.

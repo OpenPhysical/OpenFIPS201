@@ -56,7 +56,7 @@ ant -f build/build.xml tool-compile
 Start the SignalR emulator (registers the applet class and serves APDUs):
 
 ```bash
-java -cp "build/tool-bin:tools/jcard-v26.08.10.jar:build/lib/*" \
+java -cp "build/tool-bin:build/jcardengine/jcard.jar:build/lib/*" \
   dev.mistial.tools.openfips201.OpenFips201Tool \
   emulator serve --endpoint https://localhost:5555/openphysical/messaging
 ```
@@ -70,13 +70,13 @@ tools/provision-icam.sh \
 
 # or explicitly:
 CAP=build/matrix/standard-CS2-attestation/bin/OpenFIPS201-*.cap
-java -cp "build/tool-bin:tools/jcard-v26.08.10.jar:build/lib/*" \
+java -cp "build/tool-bin:build/jcardengine/jcard.jar:build/lib/*" \
   dev.mistial.tools.openfips201.OpenFips201Tool \
   applet install --cap "$CAP" --skip-load \
   --target signalr:https://localhost:5555/openphysical/messaging \
   --scp-key 404142434445464748494A4B4C4D4E4F
 
-java -cp "build/tool-bin:tools/jcard-v26.08.10.jar:build/lib/*" \
+java -cp "build/tool-bin:build/jcardengine/jcard.jar:build/lib/*" \
   dev.mistial.tools.openfips201.OpenFips201Tool \
   provision \
   --icam /path/to/.../46_Golden_FIPS_201-2_PIV \
