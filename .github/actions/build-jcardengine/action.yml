@@ -1,0 +1,27 @@
+name: Build locked jCardEngine provider
+description: Cache or build the pinned SCP03-capable jCardEngine jar and provenance files.
+
+runs:
+  using: composite
+  steps:
+    - name: Restore locked jCardEngine artifact cache
+      id: jcard-cache
+      uses: actions/cache@v6
+      with:
+        path: build/jcardengine
+        key: jcardengine-${{ runner.os }}-jdk17-${{ hashFiles('tools/jcardengine/build.py', 'tools/jcardengine/dependency-lock.json', 'tools/jcardengine/source.patch', 'tools/jcardengine/snapshot-seed.json') }}
+
+    - name: Build locked jCardEngine provider on cache miss
+      if: steps.jcard-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        work="$(mktemp -d)"
+        trap 'rm -rf "$work"' EXIT
+        python3 tools/jcardengine/build.py prepare-source --source "$work/source"
+        python3 tools/jcardengine/build.py hydrate --repository "$work/repo" --source "$work/source" --download
+        python3 tools/jcardengine/build.py build --repository "$work/repo" --source "$work/source" --output "$PWD/build/jcardengine/jcard.jar"
+
+    - name: Verify locked jCardEngine provenance
+      shell: bash
+      run: python3 tools/jcardengine/build.py verify-artifact --output "$PWD/build/jcardengine/jcard.jar"

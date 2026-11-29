@@ -31,7 +31,7 @@ boundary.
 | Gate                 | Command                                        | Scope                                                                                          |
 | -------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | Default applet tests | `ant -f build/build.xml test`                  | Standard profile, CS2/CS7 × attestation on/off; excludes `@Tag("slow")`                        |
-| Release matrix       | `ant -f build/build.xml test-all`              | Standard/FIPS × CS2/CS7 × attestation on/off with slow tests, then ZMQ transport, `test-sam` (full-period) and `test-host` |
+| Release matrix       | `ant -f build/build.xml test-all`              | Standard/FIPS × CS2/CS7 × attestation on/off with slow tests, then SignalR transport, `test-sam` (full-period) and `test-host` |
 | Coverage             | `ant -f build/build.xml coverage`              | JaCoCo line and branch ratchets over three profiles, per-class floors, host-tool floor        |
 | GSA profile smoke    | `ant -f build/build.xml test-gsa-icam-smoke`   | Profile provisioning and selected card-access checks                                           |
 
