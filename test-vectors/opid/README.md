@@ -1,7 +1,7 @@
 # OPID test vectors (layout v2)
 
 Every file carries `"schema":"openphysical.opid-vectors/2"`. The vectors are shared by the host
-tool (`dev.mistial.tools.openfips201.opid`), the Issuer SAM, the PIV applet and OpenPhysical.Net.
+tool (`dev.mistial.tools.openfips201.opid`), the Issuer SAM, and the PIV applet.
 They were produced by an independent Python reference (FF1 per SP 800-38G Algorithms 7 and 8,
 verified against all nine NIST FF1 samples) and are re-derived field by field by the Java tests in
 `src/dev/mistial/tool-tests/dev/mistial/tools/openfips201/opid/`. Layout v2 replaces every
@@ -67,4 +67,4 @@ only parameters digest.
 | `opid-invalid.json` | `vectors[]`: `{input, reason}` strings both parsers reject (bad Luhn, wrong length including v1 format OPIDs, non-digits). `fields[]`: `{iin, e, reason}` that `Opid.of` rejects. `chuidPoa[]`: FASC-N POA values other than 6, which the CHUID check rejects. |
 | `lcg.json` | `vectors[]`: `{cinDigits, a, c, x0, first20, at1000, period, jumpMaps, indexRecovery}` with `first20[i] = x_(i+1)`, `jumpMaps[j-1] = [A_j, C_j]` and `indexRecovery[] = {n, x}`. Entries with `cinDigits < 8` exist for exhaustive tests only. `rejected[]`: `{a, c, x0, reason}` for m = 10^8. |
 | `fpe.json` | `nistFf1[]`: SP 800-38G FF1 radix-10 samples 1, 2, 4, 5, 7, 8. `kcv[]`: `{keyHex, aesZeroBlockHex, kcvHex}`. `ff1[]`: 12-digit `{keyHex, iin, tweakHex, plaintext, enciphered}`. `sequences[]`: `{iin, batch, a, c, x0, keyHex, tweakHex, issuance[] = {n, x, plaintext, e, opid}}`. `decipher`: one SAM batch `{iin, batch, a, c, x0, keyHex, issued, jumpMaps, cases[] = {opid, note, batch, sameBatch, count?, issuedFlag?}, rejected[] = {opid, reason, sw}}`. `paramsDigestV3[]`: `{iin, batch, a, c, x0, initialQuota, initialTs, keyHex, fpeKcvHex, preimageHex, sha256}`. |
-| `fascn-codec.json` | `vectors[]`: decoded FASC-N fields per hex value (the first five are the OpenPhysical.Net `FascNCodecTest` values). `invalid[]`: `{hex, reason}` the strict decoder rejects. |
+| `fascn-codec.json` | `vectors[]`: decoded FASC-N fields per hex value. `invalid[]`: `{hex, reason}` the strict decoder rejects. |

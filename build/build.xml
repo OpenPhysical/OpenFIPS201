@@ -659,18 +659,6 @@ build.sha256=${build.sha256}
     </junitlauncher>
   </target>
 
-  <target name="test-signalr-integration" depends="compile-cap,test-compile">
-    <mkdir dir="${test.reportpath}" />
-    <junitlauncher printSummary="true" haltOnFailure="true">
-      <classpath refid="test.runtime.classpath"/>
-      <test name="dev.mistial.tools.openfips201.emulator.OpenFIPS201SignalREmulatorTest" outputdir="${test.reportpath}">
-        <fork><sysproperty key="cap.path" value="${build.outputpath}/${build.outputfile}"/></fork>
-        <listener type="legacy-brief" sendSysOut="true" sendSysErr="true"/>
-        <listener type="legacy-xml" sendSysOut="true" sendSysErr="true"/>
-      </test>
-    </junitlauncher>
-  </target>
-
 
   <!-- Coverage is measured for three profiles that together compile in every preprocessor branch:
        VCI_CS2 with ATTESTATION_ENABLED, VCI_CS7 without attestation, and FIPS_MODE. Each profile

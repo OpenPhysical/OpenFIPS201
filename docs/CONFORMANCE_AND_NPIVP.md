@@ -83,7 +83,7 @@ preprocessor branch (`standard-CS2-attestation`, `standard-CS7-no-attestation`,
 `fips-CS2-attestation`) and enforces JaCoCo line and branch floors per profile, per-class floors for
 the security-critical handlers, and a separate host-tool floor. The floors are ratchets set just
 below the measured values; the current values are the `coverage.rules.*` properties in
-`build/build.xml` (see [FIPS_AND_TEST_GAPS.md](FIPS_AND_TEST_GAPS.md#automated-release-gates)).
+`build/build.xml` (see [PRODUCTION_QUALIFICATION.md](PRODUCTION_QUALIFICATION.md#software-gates)).
 Coverage counts executed lines and branches only. Security boundaries,
 failure paths, cryptographic state transitions, transaction behavior, and platform primitives are
 tracked through the requirement-specific tests and external gates below.
@@ -251,36 +251,22 @@ Bind the exact FIPS-profile CAP to the claimed Java Card platform and module bou
 algorithm implementations, entropy evidence, integrity mechanism, startup and conditional
 self-tests, and the laboratory/CMVP evidence required for the target validation.
 
-## Evidence Priorities
+## Certification Boundaries
 
-Priority items for formal listing evidence:
-
-1. **Golden personalisation profile** for the seven mandatory interoperable
-   objects plus claimed optionals, with ACRs per SP 800-73-5 Part 1.
-2. **SP 800-85B host assertions** (structure + CMS verify + key-to-cert binding)
-   over GET DATA of that profile.
-3. **Full ACR GET DATA matrix** (contact / contactless / VCI).
-4. **Contactless intermediate retry and blocked PIN/PUK** status-word evidence.
-5. **GENERAL AUTHENTICATE chain-interrupt rollback** evidence.
-6. **Vendor evidence package** for every VE row claimed Pass
-   ([NPIVP_VENDOR_EVIDENCE.md](NPIVP_VENDOR_EVIDENCE.md)).
-7. Parameterized **keyRef × algorithm** operational evidence for every NPIVP
-   matrix cell claimed.
-8. Explicit listing of **Global PIN**, **Key History**, and **Intermediate CVC**
-   as Yes/No with matching evidence — never silent defaults.
-9. Prefer **AES** management keys and **RSA-2048 / RSA-3072 / ECC** in listing
-   materials; do not claim RSA-1024. OCC is out of scope.
+| Claim / Area | Repository / Emulator Scope | External / Hardware Requirement |
+| --- | --- | --- |
+| PIV interface & negative-path logic | Eight-profile JUnit matrix + JaCoCo ratchets (`build/build.xml`) | Physical target card + formal NIST Test Runner (SP 800-85A-4) |
+| Data model & CMS signatures | Deterministic issuer corpus + GSA ICAM smoke test | External NIST SP 800-85B Data Model Tester on personalized card |
+| FIPS 140-3 / CMVP module boundary | FIPS CAP profile (`compile-fips` + platform descriptor) | Accredited lab validation bound to target Java Card chip OS |
+| Hardware lifecycle, tears, timing | White-box ordering and uninstall tests | Physical card qualification ([PRODUCTION_QUALIFICATION.md](PRODUCTION_QUALIFICATION.md)) |
 
 ## Related documents
 
-- [FIPS_AND_TEST_GAPS.md](FIPS_AND_TEST_GAPS.md) — FIPS-profile product gaps, test
-  gaps, and the macOS emulator plan for GSA ICAM + NIST headless suites
-- [NPIVP_VENDOR_EVIDENCE.md](NPIVP_VENDOR_EVIDENCE.md) — VE checklist text for
-  vendor documentation submissions
-- [CONFORMANCE_PROVISIONING.md](CONFORMANCE_PROVISIONING.md) — GSA ICAM
-  provisioning onto the emulator
+- [PRODUCTION_QUALIFICATION.md](PRODUCTION_QUALIFICATION.md) — software release gates, Issuer SAM ceremonies, and physical card-platform qualification
+- [SECURITY_ARCHITECTURE.md](SECURITY_ARCHITECTURE.md) — threat model, trust boundaries, SCP03 response protection, and power-loss atomicity
+- [NPIVP_VENDOR_EVIDENCE.md](NPIVP_VENDOR_EVIDENCE.md) — VE checklist text for vendor documentation submissions
+- [CONFORMANCE_PROVISIONING.md](CONFORMANCE_PROVISIONING.md) — GSA ICAM provisioning and `--certification-profile` validation
 - [ATTESTATION.md](ATTESTATION.md) — OpenPhysical attestation extension
 - [OPENFIPS201_TOOL.md](OPENFIPS201_TOOL.md) — host tooling
-- [tools/piv_test_runner/README.md](../tools/piv_test_runner/README.md) — NIST
-  Test Runner setup
-- Repository root [README.md](../README.md) — build, VCI suite selection, layout
+- [tools/piv_test_runner/README.md](../tools/piv_test_runner/README.md) — NIST Test Runner setup
+- [README.md](README.md) — documentation index
