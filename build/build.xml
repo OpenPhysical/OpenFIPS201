@@ -264,7 +264,7 @@
       </fileset>
     </jpp>
     <replace file="${build.sourcepath}/ChainBuffer.java"
-             token="/* SCP_RESPONSE_CAPACITY */1152" value="${scp.response.capacity}"/>
+             token="/* SCP_RESPONSE_CAPACITY */ 1152" value="${scp.response.capacity}"/>
     <!-- Build identity carried in every attestation leaf (buildSha256) and in the CAP properties
          (build.sha256): the checksum task's total SHA-256 over the preprocessed applet sources of
          this variant. Each file is first normalized to LF line endings; the files are taken in

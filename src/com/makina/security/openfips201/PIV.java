@@ -32,9 +32,9 @@ import javacard.framework.APDU;
 import javacard.framework.ISO7816;
 import javacard.framework.ISOException;
 import javacard.framework.JCSystem;
+import javacard.framework.Util;
 import org.globalplatform.GPSystem;
 import org.globalplatform.SecureChannel;
-import javacard.framework.Util;
 
 /**
  * Implements the PIV card application for FIPS 201-2 and FIPS 201-3 deployments using the NIST SP
@@ -528,7 +528,8 @@ final class PIV {
     }
 
     if (isScpResponseProtected() || chainBuffer.isScpResponseActive()) {
-      if (sw != ISO7816.SW_NO_ERROR && (short) (sw & (short) 0xFF00) != (short) 0x6200
+      if (sw != ISO7816.SW_NO_ERROR
+          && (short) (sw & (short) 0xFF00) != (short) 0x6200
           && (short) (sw & (short) 0xFF00) != (short) 0x6300) {
         chainBuffer.abortOutgoing();
         ISOException.throwIt(sw);
@@ -565,7 +566,9 @@ final class PIV {
 
   boolean isScpResponseProtected() {
     return cspPIV.getIsSecureChannel()
-        && (GPSystem.getSecureChannel().getSecurityLevel() & SecureChannel.R_MAC) != 0;
+        && (GPSystem.getSecureChannel().getSecurityLevel()
+                & (SecureChannel.R_MAC | SecureChannel.R_ENCRYPTION))
+            != 0;
   }
 
   void processOutgoingSecure(APDU apdu, short sw) {
