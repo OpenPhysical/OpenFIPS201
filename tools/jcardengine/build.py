@@ -114,6 +114,8 @@ def hydrate(lock, repository, source=None, source_repository=None, download=Fals
         try:
             # No concurrent writer may replace an already published cache entry.
             os.link(staged, target)
+        except FileExistsError:
+            checked_bytes(target, item)
         finally:
             staged.unlink(missing_ok=True)
 
@@ -232,13 +234,21 @@ def build(lock, source, repository, output):
         raise ValueError("External build input provenance mismatch")
     repository = Path(repository)
     ant_bytes = checked_bytes(confined(repository, ANT_JAVACARD["path"]), ANT_JAVACARD)
-    (Path(source) / "simulator/ant-javacard.jar").write_bytes(ant_bytes)
+    ant_javacard_path = Path(source) / "simulator/ant-javacard.jar"
     java_home = Path(os.environ.get("JAVA_HOME", ""))
     if not java_home.is_absolute() or not (java_home / "bin/java").is_file():
         raise ValueError("An explicit Java17 JAVA_HOME is required")
     java_version = subprocess.check_output([str(java_home / "bin/java"), "-version"], stderr=subprocess.STDOUT, text=True)
     if 'version "17.' not in java_version:
         raise ValueError("The qualified emulator build requires Java17")
+    ant_javacard_path.write_bytes(ant_bytes)
+    try:
+        return _run_locked_maven_build(lock, source, repository, output, java_home, java_version)
+    finally:
+        ant_javacard_path.unlink(missing_ok=True)
+
+
+def _run_locked_maven_build(lock, source, repository, output, java_home, java_version):
     with tempfile.TemporaryDirectory(prefix="openphysical-jcard-build-") as temporary:
         temporary = Path(temporary)
         fresh_repository = temporary / "repository"
