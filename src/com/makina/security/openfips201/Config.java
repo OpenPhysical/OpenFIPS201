@@ -681,7 +681,8 @@ final class Config {
       byte retriesContactless = config[CONFIG_PUK_RETRIES_CONTACTLESS];
       if (reader.match(TAG_PUK_RETRIES_CONTACT)) {
         byte value = reader.toByte();
-        if (value < (byte) 0 || value > LIMIT_PUK_MAX_RETRIES) {
+        byte minimumRetries = FipsPolicy.ENABLED ? (byte) 1 : (byte) 0;
+        if (value < minimumRetries || value > LIMIT_PUK_MAX_RETRIES) {
           ISOException.throwIt(ISO7816.SW_WRONG_DATA);
         }
         retriesContact = value;

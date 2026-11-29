@@ -191,7 +191,9 @@ final class PIVPinCommandHandler {
 
   /** Throws '63 CX' with the retries usable on the current interface after a failed comparison. */
   private void throwRetriesRemaining(PIN pin, byte intermediateRetries) {
-    ISOException.throwIt((short) (SW_RETRIES_REMAINING | usableRetries(pin, intermediateRetries)));
+    short remaining = usableRetries(pin, intermediateRetries);
+    if (remaining > (short) 0x0F) remaining = (short) 0x0F;
+    ISOException.throwIt((short) (SW_RETRIES_REMAINING | remaining));
   }
 
   /**

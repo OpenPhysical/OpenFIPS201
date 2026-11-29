@@ -643,8 +643,10 @@ final class PIVSecurityProvider {
         break;
 
       case PIV.ID_CVM_GLOBAL_PIN:
+        // Global PIN is platform-managed and must not evict Local PIN history entries.
         pin = globalPIN;
         provisionedFlag = (short) -1;
+        historyCount = (byte) 0;
         break;
 
       case PIV.ID_CVM_PUK:

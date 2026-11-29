@@ -79,7 +79,7 @@ final class PIVDataCommandHandler {
   }
 
   short getData(byte[] buffer, short offset, short length, boolean vciSatisfied) {
-    if (buffer[offset++] != (byte) 0x5C) {
+    if (length < (short) 3 || buffer[offset++] != (byte) 0x5C) {
       ISOException.throwIt(ISO7816.SW_WRONG_DATA);
     }
 

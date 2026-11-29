@@ -680,12 +680,17 @@ public final class OpenFIPS201 extends Applet implements AppletEvent, ExtendedLe
     TLVReader reader = tlvReader;
     reader.init(buffer, offset, length);
     if (!reader.match(PIV.CONST_TAG_AUTH_TEMPLATE) || !reader.moveInto()) return false;
-    if (!reader.match(PIV.CONST_TAG_AUTH_CHALLENGE) || reader.isNull() || !reader.moveNext()) {
-      return false;
+    if (reader.match(PIV.CONST_TAG_AUTH_CHALLENGE) && !reader.isNull() && reader.moveNext()) {
+      return reader.match(PIV.CONST_TAG_AUTH_CHALLENGE_RESPONSE)
+          && reader.isNull()
+          && !reader.moveNext();
     }
-    return reader.match(PIV.CONST_TAG_AUTH_CHALLENGE_RESPONSE)
+    if (reader.match(PIV.CONST_TAG_AUTH_CHALLENGE_RESPONSE)
         && reader.isNull()
-        && !reader.moveNext();
+        && reader.moveNext()) {
+      return reader.match(PIV.CONST_TAG_AUTH_CHALLENGE) && !reader.isNull() && !reader.moveNext();
+    }
+    return false;
   }
 
   /**

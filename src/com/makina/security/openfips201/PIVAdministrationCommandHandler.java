@@ -221,7 +221,9 @@ final class PIVAdministrationCommandHandler {
     // PRE-CONDITIONS 1 and 2 - The 'ID' tag MUST be present with length between 1 and 3
     short objectIdLength = readIdLength(reader, (short) 3);
     short idOffset = reader.getDataOffset();
-    reader.moveNext();
+    if (reader.moveNext()) {
+      ISOException.throwIt(ISO7816.SW_WRONG_DATA);
+    }
 
     dataStore.delete(reader.getBuffer(), idOffset, objectIdLength);
   }
@@ -281,7 +283,9 @@ final class PIVAdministrationCommandHandler {
       return;
     }
     byte keyAttribute = reader.toByte();
-    reader.moveNext();
+    if (reader.moveNext()) {
+      ISOException.throwIt(ISO7816.SW_WRONG_DATA);
+    }
 
     // F9 is reserved for the attestation authority. It is still created through the normal
     // key-object definition path, but its shape is fixed: a P-256 signing key that is generated on
@@ -352,7 +356,9 @@ final class PIVAdministrationCommandHandler {
       return;
     }
     byte keyMechanism = reader.toByte();
-    reader.moveNext();
+    if (reader.moveNext()) {
+      ISOException.throwIt(ISO7816.SW_WRONG_DATA);
+    }
 
     // PRE-CONDITION 5 - The key reference MUST exist and the supplied mechanism must match the
     // slot's single key definition.
@@ -656,8 +662,8 @@ final class PIVAdministrationCommandHandler {
 
       // PRE-CONDITION 2 - Administrative conditions for this key object must be satisfied.
       // This allows either SCP or prior successful authentication with the key's admin key.
-      if (!cspPIV.checkAccessModeAdmin(
-          key, owner.isVciSatisfied(), owner.isGlobalPinAdvertised())) {
+      // ACCESS_MODE_USER_ADMIN on key objects permits GENERATE ASYMMETRIC KEYPAIR only.
+      if (!cspPIV.checkAccessModeAdmin(key.getAdminKey())) {
         ISOException.throwIt(ISO7816.SW_SECURITY_STATUS_NOT_SATISFIED);
         return; // Keep static analyser happy
       }
