@@ -10,7 +10,7 @@ package dev.mistial.tools.openfips201.issuance;
 import dev.mistial.tools.openfips201.common.HexUtil;
 import dev.mistial.tools.openfips201.common.SecureFiles;
 import dev.mistial.tools.openfips201.emulator.EmulatedApplet;
-import dev.mistial.tools.openfips201.emulator.SignalREmulatorFixture;
+import dev.mistial.tools.openfips201.emulator.LocalEmulatorFixture;
 import dev.mistial.tools.openfips201.producer.BatchRules;
 import dev.mistial.tools.openfips201.producer.ProducerPaths;
 import dev.mistial.tools.openfips201.producer.ProducerSetupService;
@@ -49,9 +49,9 @@ final class EmulatorBed implements AutoCloseable {
   final String batch;
   final Path cap;
   final Path bundle;
-  final SignalREmulatorFixture sam;
+  final LocalEmulatorFixture sam;
   String stockKey;
-  SignalREmulatorFixture card;
+  LocalEmulatorFixture card;
 
   private EmulatorBed(
       String producer,
@@ -60,7 +60,7 @@ final class EmulatorBed implements AutoCloseable {
       int batchNumber,
       long quota,
       Path cap,
-      SignalREmulatorFixture sam) {
+      LocalEmulatorFixture sam) {
     this.producer = producer;
     this.rootHome = rootHome;
     this.productionHome = productionHome;
@@ -89,8 +89,8 @@ final class EmulatorBed implements AutoCloseable {
       String producer, Path rootHome, Path productionHome, int batchNumber, long quota)
       throws Exception {
     Path cap = requireAttestationCap();
-    SignalREmulatorFixture sam =
-        SignalREmulatorFixture.start(PlaintextKeys.DEFAULT_KEY(), EmulatedApplet.SAM);
+    LocalEmulatorFixture sam =
+        LocalEmulatorFixture.start(PlaintextKeys.DEFAULT_KEY(), EmulatedApplet.SAM);
     return new EmulatorBed(producer, rootHome, productionHome, batchNumber, quota, cap, sam);
   }
 
@@ -209,7 +209,7 @@ final class EmulatorBed implements AutoCloseable {
             : new IssuanceService()
                 .receive(producer, sam.target(), bundle, OPERATOR_PIN.clone(), null, custody);
     stockKey = received.stockKey;
-    card = SignalREmulatorFixture.start(HexUtil.parse(stockKey));
+    card = LocalEmulatorFixture.start(HexUtil.parse(stockKey));
     return received;
   }
 
@@ -260,7 +260,7 @@ final class EmulatorBed implements AutoCloseable {
   /** Replaces the card in the card reader with a new stock card. */
   void newCard() throws Exception {
     card.close();
-    card = SignalREmulatorFixture.start(HexUtil.parse(stockKey));
+    card = LocalEmulatorFixture.start(HexUtil.parse(stockKey));
   }
 
   @Override

@@ -10,12 +10,23 @@ package dev.mistial.tools.openfips201.common;
 import apdu4j.core.BIBO;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
 import javax.smartcardio.Card;
 import javax.smartcardio.CardTerminal;
 import javax.smartcardio.TerminalFactory;
 
 public final class CardTarget implements CardConnectionFactory {
   private static final int DEFAULT_TIMEOUT_MS = 10_000;
+  private static final ConcurrentHashMap<String, CardConnectionFactory> IN_PROCESS_EMULATORS =
+      new ConcurrentHashMap<String, CardConnectionFactory>();
+
+  public static void registerInProcessEmulator(String id, CardConnectionFactory factory) {
+    IN_PROCESS_EMULATORS.put(id, factory);
+  }
+
+  public static void unregisterInProcessEmulator(String id) {
+    IN_PROCESS_EMULATORS.remove(id);
+  }
 
   private final String scheme;
   private final String value;
@@ -42,11 +53,21 @@ public final class CardTarget implements CardConnectionFactory {
     if (target.startsWith("signalr:")) {
       return new CardTarget("signalr", target.substring(8), timeoutMs);
     }
+    if (target.startsWith("emulator:")) {
+      return new CardTarget("emulator", target.substring(9), timeoutMs);
+    }
     throw new IllegalArgumentException("--target must start with pcsc: or signalr:");
   }
 
   public BIBO openBibo() throws Exception {
     if ("signalr".equals(scheme)) return new SignalRBibo(value, timeoutMs);
+    if ("emulator".equals(scheme)) {
+      CardConnectionFactory factory = IN_PROCESS_EMULATORS.get(value);
+      if (factory == null) {
+        throw new IllegalStateException("In-process emulator is not registered: " + value);
+      }
+      return factory.open();
+    }
     CardTerminal terminal = selectTerminal(value);
     Card card = terminal.connect("*");
     resolvedReader = terminal.getName();
@@ -62,8 +83,12 @@ public final class CardTarget implements CardConnectionFactory {
     return CardTransport.own(openBibo());
   }
 
+  public static boolean isEmulatorTarget(String target) {
+    return target != null && (target.startsWith("signalr:") || target.startsWith("emulator:"));
+  }
+
   public boolean isEmulator() {
-    return "signalr".equals(scheme);
+    return "signalr".equals(scheme) || "emulator".equals(scheme);
   }
 
   public String displayName() {

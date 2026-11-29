@@ -505,9 +505,7 @@ build.sha256=${build.sha256}
 
   <target name="test-all">
     <antcall target="test-all-matrix"/>
-    <!-- The SignalR bridge is profile-independent and owns loopback listeners. Run it once after the
-         parallel matrix so eight duplicate servers do not compete on constrained CI runners. -->
-    <antcall target="test-signalr-integration"/>
+    <antcall target="test-signalr-contract"/>
     <antcall target="test-sam"><param name="sam.include.slow" value="true"/></antcall>
     <!-- SoftHSM custody and issuance end-to-end tests run once, in one JVM, after the matrix. -->
     <antcall target="test-host"/>

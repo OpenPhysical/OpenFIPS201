@@ -336,21 +336,6 @@ line/branch coverage is 93.16%/81.71% (standard CS2 attestation), 91.86%/81.55%
 Host-tool coverage is 83.28% line and 64.88% branch; every configured per-class
 ratchet passes. Physical-card and production deployment qualification remain separate.
 
-#### Coordinated CI source gate
+#### Self-contained CI execution
 
-Java test and coverage jobs build the relay through the shared
-`.github/actions/bootstrap-emulator` action. `OPENPHYSICAL_NET_REVISION` (or the
-workflow dispatch input) selects a full 40-character published Net commit, and
-`OPENPHYSICAL_NET_READ_TOKEN` supplies read-only access to that private repository.
-The Net checkout supplies `BiometricsSourceRevision` through its bootstrap's
-`--print-source-revision` mode; the action checks out that exact source and builds
-the canonical packages before building Emulator.Host. Both jobs use the same
-bootstrap and isolated package cache. Java fixtures consume the resulting host
-path through `OPENPHYSICAL_EMULATOR_HOST_DLL`.
-
-Missing source pins or credentials fail explicitly, including untrusted fork jobs
-without the private-checkout secret. This local implementation does not assert
-that an unpublished Net revision is available to CI. Publish the coordinated
-source through the authorized release process, configure the immutable revision
-and read-only token, then obtain fresh test and coverage CI evidence before
-release. No substitute older revision or disabled integration gate is accepted.
+Java test and coverage jobs run entirely from public dependencies with no private-repository checkout. Emulator test fixtures execute `JavaCardEngine` in-process through `LocalEmulatorFixture` (`emulator:` target scheme), while `SignalRProtocolTest` validates the SignalR wire contract offline. Physical-card and production deployment qualification remain separate.

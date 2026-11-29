@@ -2,11 +2,10 @@ package dev.mistial.tools.openfips201.gp;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import dev.mistial.tools.openfips201.common.CardTarget;
 import dev.mistial.tools.openfips201.common.CardTransport;
 import dev.mistial.tools.openfips201.common.GlobalPlatformSession;
 import dev.mistial.tools.openfips201.common.ScpConfig;
-import dev.mistial.tools.openfips201.emulator.SignalREmulatorFixture;
+import dev.mistial.tools.openfips201.emulator.LocalEmulatorFixture;
 import javacard.framework.ISO7816;
 import org.junit.jupiter.api.Test;
 import pro.javacard.gp.GPSession;
@@ -23,10 +22,8 @@ class CardKeyRotationServiceTest {
 
   @Test
   void forwardAndReverseRollAddAbsentTargetsAndRetireSources() throws Exception {
-    try (SignalREmulatorFixture fixture =
-            SignalREmulatorFixture.start(PlaintextKeys.DEFAULT_KEY());
-        CardTransport transport =
-            CardTarget.parse("signalr:" + fixture.endpoint()).openTransport()) {
+    try (LocalEmulatorFixture fixture = LocalEmulatorFixture.start(PlaintextKeys.DEFAULT_KEY());
+        CardTransport transport = fixture.target().openTransport()) {
       CardKeyRotationService service = new CardKeyRotationService();
       ScpConfig first = syntheticKeys(FIRST_ISSUER_VERSION, FIRST_KEY_FILL);
       ScpConfig second = syntheticKeys(SECOND_ISSUER_VERSION, SECOND_KEY_FILL);
@@ -42,9 +39,8 @@ class CardKeyRotationServiceTest {
 
   @Test
   void existingTargetRequiresPermissionAndUsesItsVersionForReplacement() throws Exception {
-    try (SignalREmulatorFixture fixture =
-            SignalREmulatorFixture.start(PlaintextKeys.DEFAULT_KEY());
-        CardTransport raw = CardTarget.parse("signalr:" + fixture.endpoint()).openTransport()) {
+    try (LocalEmulatorFixture fixture = LocalEmulatorFixture.start(PlaintextKeys.DEFAULT_KEY());
+        CardTransport raw = fixture.target().openTransport()) {
       java.util.List<Integer> versions = new java.util.ArrayList<>();
       apdu4j.core.BIBO delegate = raw.bibo();
       try (CardTransport transport =
@@ -84,9 +80,8 @@ class CardKeyRotationServiceTest {
 
   @Test
   void retirementFailureReportsStageWithoutRetryingOrDeletingTheNewKeys() throws Exception {
-    try (SignalREmulatorFixture fixture =
-            SignalREmulatorFixture.start(PlaintextKeys.DEFAULT_KEY());
-        CardTransport raw = CardTarget.parse("signalr:" + fixture.endpoint()).openTransport()) {
+    try (LocalEmulatorFixture fixture = LocalEmulatorFixture.start(PlaintextKeys.DEFAULT_KEY());
+        CardTransport raw = fixture.target().openTransport()) {
       ScpConfig first = syntheticKeys(FIRST_ISSUER_VERSION, FIRST_KEY_FILL);
       ScpConfig second = syntheticKeys(SECOND_ISSUER_VERSION, SECOND_KEY_FILL);
       CardKeyRotationService service = new CardKeyRotationService();

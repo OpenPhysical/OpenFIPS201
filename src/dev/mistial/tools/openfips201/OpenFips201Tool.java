@@ -992,7 +992,7 @@ public final class OpenFips201Tool implements Callable<Integer> {
       out.println("Issuer SAM reader");
       produce.sam = promptTarget(in, out);
 
-      boolean physical = !produce.target.startsWith("signalr:");
+      boolean physical = !CardTarget.isEmulatorTarget(produce.target);
       produce.yes = !physical;
       if (physical) {
         produce.yes = confirm(in, out, "This will mutate a physical card. Continue");

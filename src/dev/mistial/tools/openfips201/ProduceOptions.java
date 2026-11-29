@@ -71,7 +71,7 @@ class ProduceOptions {
     }
     SecretSource.of(StockKeyOptions.OPTION, stockKey.literal, stockKey.env, stockKey.file)
         .refuseLiteralFor(target);
-    if (!target.startsWith("signalr:") && !yes) {
+    if (!CardTarget.isEmulatorTarget(target) && !yes) {
       throw new IllegalArgumentException("card produce requires --yes for a pcsc: target");
     }
     byte[] key = stockKey.keyOrPrompt(target, "Stock SCP03 master key");

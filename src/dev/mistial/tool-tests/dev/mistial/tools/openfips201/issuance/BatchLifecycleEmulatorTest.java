@@ -117,7 +117,7 @@ class BatchLifecycleEmulatorTest {
     Path pin =
         SecureFiles.writeNew(
             out.resolve("pin"), CARDHOLDER_PIN.getBytes(StandardCharsets.US_ASCII));
-    String target = "signalr:" + bed.card.endpoint();
+    String target = bed.card.targetString();
     assertEquals(
         0,
         cli(
