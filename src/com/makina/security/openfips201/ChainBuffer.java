@@ -30,6 +30,7 @@ import javacard.framework.APDU;
 import javacard.framework.ISO7816;
 import javacard.framework.ISOException;
 import javacard.framework.JCSystem;
+import javacard.framework.SystemException;
 import javacard.framework.Util;
 import org.globalplatform.SecureChannel;
 
@@ -54,8 +55,8 @@ final class ChainBuffer {
   // The chain context is writing (supporting chained commands of whatever INS started it)
   static final short STATE_INCOMING_APDU = (short) 0x03;
 
-  private static final short MAX_SCP_RESPONSE = (short) /* SCP_RESPONSE_CAPACITY */1152;
-  private byte[] scpResponse;
+  private static final short MAX_SCP_RESPONSE = (short) /* SCP_RESPONSE_CAPACITY */ 1152;
+  private final byte[] scpResponse;
 
   // The chain state
   private static final short CONTEXT_STATE = (short) 0;
@@ -110,8 +111,17 @@ final class ChainBuffer {
     dataPtr = JCSystem.makeTransientObjectArray((short) 1, JCSystem.CLEAR_ON_DESELECT);
     ownerPtr = JCSystem.makeTransientObjectArray((short) 1, JCSystem.CLEAR_ON_DESELECT);
     context = JCSystem.makeTransientShortArray(LENGTH_CONTEXT, JCSystem.CLEAR_ON_DESELECT);
+    scpResponse = allocateScpResponseBuffer();
 
     reset();
+  }
+
+  private static byte[] allocateScpResponseBuffer() {
+    try {
+      return JCSystem.makeTransientByteArray(MAX_SCP_RESPONSE, JCSystem.CLEAR_ON_DESELECT);
+    } catch (SystemException e) {
+      return new byte[MAX_SCP_RESPONSE];
+    }
   }
 
   /**
@@ -504,27 +514,28 @@ final class ChainBuffer {
       return;
     }
     short plainLength = isOutgoingActive() ? context[CONTEXT_REMAINING] : (short) 0;
-    // At most16 padding bytes,16 MAC bytes and2 status bytes; covers S8 and S16.
+    // At most 16 padding bytes, 16 MAC bytes and 2 status bytes; covers S8 and S16.
     if (plainLength < 0 || plainLength > (short) (MAX_SCP_RESPONSE - 34)) {
       abort();
       channel.resetSecurity();
       ISOException.throwIt(ISO7816.SW_FILE_FULL);
     }
-    if (scpResponse == null) {
-      scpResponse = JCSystem.makeTransientByteArray(MAX_SCP_RESPONSE, JCSystem.CLEAR_ON_DESELECT);
-    }
-    // Global-array references cannot survive this method or be stored in fields (JC RE6.2.2).
+    // Global-array references cannot survive this method or be stored in fields (JC RE 6.2.2).
     short workspaceLength = (short) (plainLength + 34);
     boolean useApdu = (short) (workspaceLength + 5) <= apdu.getBuffer().length;
     short globalOffset = useApdu ? (short) 5 : (short) 0;
-    byte[] global = useApdu ? apdu.getBuffer()
-        : (byte[]) JCSystem.makeGlobalArray(JCSystem.ARRAY_TYPE_BYTE, workspaceLength);
+    byte[] global =
+        useApdu
+            ? apdu.getBuffer()
+            : (byte[]) JCSystem.makeGlobalArray(JCSystem.ARRAY_TYPE_BYTE, workspaceLength);
     if (plainLength != 0) {
-      Util.arrayCopyNonAtomic((byte[]) dataPtr[0], context[CONTEXT_OFFSET], global, globalOffset, plainLength);
+      Util.arrayCopyNonAtomic(
+          (byte[]) dataPtr[0], context[CONTEXT_OFFSET], global, globalOffset, plainLength);
     }
     Util.setShort(global, (short) (globalOffset + plainLength), sw);
     short wrapped = channel.wrap(global, globalOffset, (short) (plainLength + 2));
-    if (wrapped < 2 || wrapped > MAX_SCP_RESPONSE
+    if (wrapped < 2
+        || wrapped > MAX_SCP_RESPONSE
         || Util.getShort(global, (short) (globalOffset + wrapped - 2)) != sw) {
       channel.resetSecurity();
       abort();

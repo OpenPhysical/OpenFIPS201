@@ -311,7 +311,8 @@ public final class OpenFIPS201 extends Applet implements AppletEvent, ExtendedLe
             && !gpSecureMessagingCla;
 
     if (buffer[ISO7816.OFFSET_INS] == INS_GP_GET_RESPONSE
-        && piv.isScpResponseActive() && !plaintextGetResponse) {
+        && piv.isScpResponseActive()
+        && !plaintextGetResponse) {
       // A sealed logical response is continued at the transport layer, not by a new SCP command.
       GPSystem.getSecureChannel().resetSecurity();
       piv.invalidateAdministrativeContext();
