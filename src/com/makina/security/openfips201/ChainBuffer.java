@@ -548,7 +548,7 @@ final class ChainBuffer {
   }
 
   boolean isScpResponseActive() {
-    return isOutgoingActive() && scpResponse != null && dataPtr[0] == scpResponse;
+    return isOutgoingActive() && dataPtr[0] == scpResponse;
   }
 
   void processOutgoingSecure(APDU apdu, PIVSecureMessaging secureMessaging, byte[] buffer, short sw)

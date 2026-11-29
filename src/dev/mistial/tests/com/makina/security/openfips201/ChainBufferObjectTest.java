@@ -6,8 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import javacard.framework.APDU;
+import javacard.framework.ISO7816;
 import javacard.framework.ISOException;
 import javacard.framework.JCSystem;
+import org.globalplatform.SecureChannel;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
@@ -233,6 +236,167 @@ class ChainBufferObjectTest {
     assertEquals(0x6100, ChainBuffer.bytesRemainingStatusWord((short) 4000) & 0xFFFF);
   }
 
+  @Test
+  void processOutgoingScpWrapsEmptyAndLargeResponsesAndFragmentsContinuation() {
+    try (MockedStatic<JCSystem> mocked = Mockito.mockStatic(JCSystem.class)) {
+      mockTransientStorage(mocked);
+      ChainBuffer chain = new ChainBuffer();
+      SecureChannel channel = Mockito.mock(SecureChannel.class);
+      Mockito.when(channel.wrap(Mockito.any(byte[].class), Mockito.anyShort(), Mockito.anyShort()))
+          .thenAnswer(
+              call -> {
+                byte[] buf = call.getArgument(0);
+                short off = call.getArgument(1);
+                short len = call.getArgument(2);
+                short sw =
+                    (short) (((buf[off + len - 2] & 0xFF) << 8) | (buf[off + len - 1] & 0xFF));
+                // Simulate 8-byte R-MAC inserted before the trailing SW.
+                short macLen = 8;
+                short plainLen = (short) (len - 2);
+                for (short i = 0; i < macLen; i++) {
+                  buf[off + plainLen + i] = (byte) (0xA0 + i);
+                }
+                buf[off + plainLen + macLen] = (byte) (sw >>> 8);
+                buf[off + plainLen + macLen + 1] = (byte) sw;
+                return (short) (len + macLen);
+              });
+
+      // 1. No outgoing payload: wraps status word in APDU buffer without disturbing state.
+      APDU emptyApdu = mockApdu(new byte[261], (byte) 0x84, (byte) 0xCB, (short) 256);
+      assertEquals(
+          0x9000,
+          assertThrows(
+                      ISOException.class,
+                      () -> chain.processOutgoingScp(emptyApdu, channel, ISO7816.SW_NO_ERROR))
+                  .getReason()
+              & 0xFFFF);
+      assertFalse(chain.isScpResponseActive());
+
+      // 2. Large outgoing payload (> APDU buffer): uses global array and fragments via GET
+      // RESPONSE.
+      byte[] large = new byte[300];
+      for (int i = 0; i < large.length; i++) {
+        large[i] = (byte) i;
+      }
+      chain.setOutgoing(large, (short) 0, (short) large.length, false);
+      assertFalse(chain.isScpResponseActive());
+      APDU firstApdu = mockApdu(new byte[261], (byte) 0x84, (byte) 0xCB, (short) 256);
+      assertEquals(
+          0x6134,
+          assertThrows(
+                      ISOException.class,
+                      () -> chain.processOutgoingScp(firstApdu, channel, ISO7816.SW_NO_ERROR))
+                  .getReason()
+              & 0xFFFF);
+      assertTrue(chain.isScpResponseActive());
+
+      // 3. GET RESPONSE continuation delivers the remaining 52 bytes and finishes with 9000.
+      APDU getResp =
+          mockApdu(new byte[261], (byte) 0x00, OpenFIPS201.INS_GP_GET_RESPONSE, (short) 256);
+      assertEquals(
+          0x9000,
+          assertThrows(
+                      ISOException.class,
+                      () -> chain.processOutgoingScp(getResp, channel, ISO7816.SW_NO_ERROR))
+                  .getReason()
+              & 0xFFFF);
+      assertFalse(chain.isScpResponseActive());
+
+      // 4. GET RESPONSE when no SCP response is active fails with 6985.
+      assertEquals(
+          0x6985,
+          assertThrows(
+                      ISOException.class,
+                      () -> chain.processOutgoingScp(getResp, channel, ISO7816.SW_NO_ERROR))
+                  .getReason()
+              & 0xFFFF);
+    }
+  }
+
+  @Test
+  void processOutgoingScpRejectsOversizePlaintextAndInvalidWrapOutput() {
+    try (MockedStatic<JCSystem> mocked = Mockito.mockStatic(JCSystem.class)) {
+      mockTransientStorage(mocked);
+      ChainBuffer chain = new ChainBuffer();
+      SecureChannel channel = Mockito.mock(SecureChannel.class);
+      APDU apdu = mockApdu(new byte[261], (byte) 0x84, (byte) 0xCB, (short) 256);
+
+      // Oversize plaintext (> MAX_SCP_RESPONSE - 34) resets security and throws 6A84.
+      byte[] tooLarge = new byte[1200];
+      chain.setOutgoing(tooLarge, (short) 0, (short) tooLarge.length, false);
+      assertEquals(
+          0x6A84,
+          assertThrows(
+                      ISOException.class,
+                      () -> chain.processOutgoingScp(apdu, channel, ISO7816.SW_NO_ERROR))
+                  .getReason()
+              & 0xFFFF);
+      Mockito.verify(channel).resetSecurity();
+
+      // GET RESPONSE when outgoing is active but not backed by scpResponse throws 6985.
+      chain.setOutgoing(new byte[16], (short) 0, (short) 16, false);
+      APDU getResp =
+          mockApdu(new byte[261], (byte) 0x00, OpenFIPS201.INS_GP_GET_RESPONSE, (short) 256);
+      assertEquals(
+          0x6985,
+          assertThrows(
+                      ISOException.class,
+                      () -> chain.processOutgoingScp(getResp, channel, ISO7816.SW_NO_ERROR))
+                  .getReason()
+              & 0xFFFF);
+
+      // Wrap returning < 2 bytes, > MAX_SCP_RESPONSE, or mismatched SW resets security and throws
+      // 6A80.
+      short[] badWrappedLengths = {1, 2000};
+      for (short badLen : badWrappedLengths) {
+        SecureChannel badChannel = Mockito.mock(SecureChannel.class);
+        Mockito.when(
+                badChannel.wrap(Mockito.any(byte[].class), Mockito.anyShort(), Mockito.anyShort()))
+            .thenReturn(badLen);
+        assertEquals(
+            0x6A80,
+            assertThrows(
+                        ISOException.class,
+                        () -> chain.processOutgoingScp(apdu, badChannel, ISO7816.SW_NO_ERROR))
+                    .getReason()
+                & 0xFFFF);
+        Mockito.verify(badChannel).resetSecurity();
+      }
+
+      SecureChannel wrongSwChannel = Mockito.mock(SecureChannel.class);
+      Mockito.when(
+              wrongSwChannel.wrap(
+                  Mockito.any(byte[].class), Mockito.anyShort(), Mockito.anyShort()))
+          .thenAnswer(
+              call -> {
+                byte[] buf = call.getArgument(0);
+                short off = call.getArgument(1);
+                buf[off] = (byte) 0x69;
+                buf[off + 1] = (byte) 0x82;
+                return (short) 2;
+              });
+      assertEquals(
+          0x6A80,
+          assertThrows(
+                      ISOException.class,
+                      () -> chain.processOutgoingScp(apdu, wrongSwChannel, ISO7816.SW_NO_ERROR))
+                  .getReason()
+              & 0xFFFF);
+      Mockito.verify(wrongSwChannel).resetSecurity();
+    }
+  }
+
+  private static APDU mockApdu(byte[] buffer, byte cla, byte ins, short le) {
+    buffer[ISO7816.OFFSET_CLA] = cla;
+    buffer[ISO7816.OFFSET_INS] = ins;
+    buffer[ISO7816.OFFSET_P1] = 0x00;
+    buffer[ISO7816.OFFSET_P2] = 0x00;
+    APDU apdu = Mockito.mock(APDU.class);
+    Mockito.when(apdu.getBuffer()).thenReturn(buffer);
+    Mockito.when(apdu.setOutgoing()).thenReturn(le);
+    return apdu;
+  }
+
   private static int objectStatus(ChainBuffer chain, byte[] command, short length) {
     return assertThrows(
                 ISOException.class,
@@ -271,5 +435,13 @@ class ChainBufferObjectTest {
     system
         .when(() -> JCSystem.makeTransientShortArray(Mockito.anyShort(), Mockito.anyByte()))
         .thenAnswer(call -> new short[(short) call.getArgument(0)]);
+    system
+        .when(() -> JCSystem.makeTransientByteArray(Mockito.anyShort(), Mockito.anyByte()))
+        .thenAnswer(call -> new byte[(short) call.getArgument(0)]);
+    system
+        .when(
+            () ->
+                JCSystem.makeGlobalArray(Mockito.eq(JCSystem.ARRAY_TYPE_BYTE), Mockito.anyShort()))
+        .thenAnswer(call -> new byte[(short) call.getArgument(1)]);
   }
 }
