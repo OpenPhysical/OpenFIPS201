@@ -175,10 +175,25 @@ public final class ApduPivIssuanceClient implements PivIssuanceClient {
     }
     boolean deleted;
     try (GlobalPlatformSession cleanup = transport.openGlobalPlatformSession(pivAid, stockScp)) {
-      deleted = proofs.deleteCreatedProofKey(cleanup, proofSlot);
-      // Card stock never ships with a known PIN: the proof PIN is replaced by eight random digits
-      // that are not recorded; personalization sets the cardholder PIN over the secure channel.
-      randomizeProofPin(proofs, cleanup);
+      Exception deleteFailure = null;
+      try {
+        deleted = proofs.deleteCreatedProofKey(cleanup, proofSlot);
+      } catch (Exception e) {
+        deleteFailure = e;
+        throw e;
+      } finally {
+        // Card stock never ships with a known PIN: the proof PIN is replaced by eight random digits
+        // that are not recorded; personalization sets the cardholder PIN over the secure channel.
+        try {
+          randomizeProofPin(proofs, cleanup);
+        } catch (Exception pinFailure) {
+          if (deleteFailure != null) {
+            deleteFailure.addSuppressed(pinFailure);
+          } else {
+            throw pinFailure;
+          }
+        }
+      }
     }
     return new ProofResult(leaf, point, deleted);
   }
