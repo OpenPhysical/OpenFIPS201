@@ -234,6 +234,9 @@ public final class SecureFiles {
    */
   public static Path appendLine(Path file, String line) throws IOException {
     boolean created = !Files.exists(file, LinkOption.NOFOLLOW_LINKS);
+    if (!created && Files.isSymbolicLink(file)) {
+      throw new IOException("Refusing to append to symbolic link: " + file);
+    }
     Set<StandardOpenOption> options =
         EnumSet.of(StandardOpenOption.WRITE, StandardOpenOption.APPEND, StandardOpenOption.CREATE);
     byte[] bytes = (line.endsWith("\n") ? line : line + "\n").getBytes(StandardCharsets.UTF_8);

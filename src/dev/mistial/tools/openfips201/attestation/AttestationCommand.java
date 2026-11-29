@@ -250,11 +250,19 @@ public final class AttestationCommand implements Callable<Integer> {
         if (target == null || slot == null) {
           throw new IllegalArgumentException("--from-card requires --target and --slot");
         }
-        CardAttestationReader.Result card =
-            CardAttestationReader.read(
-                dev.mistial.tools.openfips201.common.CardTarget.parse(target),
-                parseSlot(slot),
-                pin());
+        byte[] pinBytes = pin();
+        CardAttestationReader.Result card;
+        try {
+          card =
+              CardAttestationReader.read(
+                  dev.mistial.tools.openfips201.common.CardTarget.parse(target),
+                  parseSlot(slot),
+                  pinBytes);
+        } finally {
+          if (pinBytes != null) {
+            java.util.Arrays.fill(pinBytes, (byte) 0);
+          }
+        }
         builder.leaf(card.leaf()).f9Certificate(card.f9Certificate());
       } else {
         if (leaf == null) {

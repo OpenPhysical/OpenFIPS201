@@ -110,7 +110,20 @@ public final class BatchLifecycleService {
     }
     IssuanceLedger ledger = new IssuanceLedger(batch.directory().resolve(batch.ledger));
     try (BatchLock ignored = BatchLock.acquire(batch.directory())) {
+      SamStatus status = new SamOperationsService().signedStatus(sam, samKey);
+      if (!HexUtil.format(status.samSki()).equals(batch.sam.ski)) {
+        throw new IllegalStateException("The SAM is not the SAM bound to batch " + batch.name);
+      }
       SamLedgerEntry.Signed last = ledger.lastSamEntry();
+      if (last == null) {
+        throw new IllegalStateException("The batch ledger has no genesis line");
+      }
+      if (ledger.lastIssueSeq() != status.issued
+          || last.entry.eventSeq != status.eventSeq
+          || !Arrays.equals(last.entry.head(), status.chainHead())) {
+        throw new IllegalStateException(
+            "The batch ledger does not match the SAM; run 'ledger reconcile' before terminating");
+      }
       SamLedgerEntry.Signed term = SamLedgerEntry.Signed.parse(sam.terminate());
       if (!term.verify(samKey)
           || term.entry.type != SamLedgerEntry.TYPE_TERMINATE

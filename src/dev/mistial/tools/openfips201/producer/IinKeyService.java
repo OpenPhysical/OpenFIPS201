@@ -73,6 +73,7 @@ public final class IinKeyService {
    * deleted. Returns the KCV (hex).
    */
   public String importKey(Pkcs11Session rootSession, String producer, int iin) throws IOException {
+    StationGuard.requireStation(producer, ProducerSetupService.STATION_ROOT);
     if (!IinKeyStore.exists(producer, iin)) {
       throw new IllegalArgumentException(
           "no plaintext key file for IIN " + iin + ": " + IinKeyStore.file(producer, iin));
@@ -111,6 +112,7 @@ public final class IinKeyService {
       Path out,
       boolean allowHostKdf)
       throws IOException {
+    StationGuard.requireStation(producer, ProducerSetupService.STATION_ROOT);
     if (Files.exists(out)) {
       throw new IllegalArgumentException("backup output already exists: " + out);
     }

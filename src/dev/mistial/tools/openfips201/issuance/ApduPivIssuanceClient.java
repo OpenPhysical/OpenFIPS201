@@ -158,6 +158,7 @@ public final class ApduPivIssuanceClient implements PivIssuanceClient {
     } catch (Exception e) {
       try (GlobalPlatformSession cleanup = transport.openGlobalPlatformSession(pivAid, stockScp)) {
         proofs.deleteCreatedProofKey(cleanup, proofSlot);
+        randomizeProofPin(proofs, cleanup);
       } catch (Exception cleanupFailure) {
         e.addSuppressed(cleanupFailure);
       }
@@ -168,14 +169,19 @@ public final class ApduPivIssuanceClient implements PivIssuanceClient {
       deleted = proofs.deleteCreatedProofKey(cleanup, proofSlot);
       // Card stock never ships with a known PIN: the proof PIN is replaced by eight random digits
       // that are not recorded; personalization sets the cardholder PIN over the secure channel.
-      byte[] unknown = randomPin();
-      try {
-        proofs.setProofPin(cleanup, unknown);
-      } finally {
-        Arrays.fill(unknown, (byte) 0);
-      }
+      randomizeProofPin(proofs, cleanup);
     }
     return new ProofResult(leaf, point, deleted);
+  }
+
+  private static void randomizeProofPin(
+      AttestationProofService proofs, GlobalPlatformSession session) throws Exception {
+    byte[] unknown = randomPin();
+    try {
+      proofs.setProofPin(session, unknown);
+    } finally {
+      Arrays.fill(unknown, (byte) 0);
+    }
   }
 
   /** Eight uniformly random ASCII digits in the PIV PIN wire format. */

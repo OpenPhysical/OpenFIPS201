@@ -168,6 +168,17 @@ public final class SamReceiveService {
                   + ")");
         }
       }
+      if (request.stockKeyOut != null) {
+        if (java.nio.file.Files.exists(request.stockKeyOut)) {
+          throw new IllegalArgumentException(
+              "stock key destination already exists: " + request.stockKeyOut);
+        }
+        java.nio.file.Path parent = request.stockKeyOut.toAbsolutePath().getParent();
+        if (parent != null && !java.nio.file.Files.isDirectory(parent)) {
+          throw new IllegalArgumentException(
+              "stock key destination directory does not exist: " + parent);
+        }
+      }
       new CardKeyRotationService().rotate(transport, handoff, production, false);
       try (GlobalPlatformSession session =
           transport.openGlobalPlatformSession(ApduSamClient.SAM_AID, production.config)) {

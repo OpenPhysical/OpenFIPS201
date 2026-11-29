@@ -161,11 +161,17 @@ final class Pkcs11Token implements AutoCloseable {
       CryptokiLibrary library, NativeLong slot, byte[] soPin, byte[] userPin, String label) {
     reinitializeToken(library, slot, soPin, label);
     NativeLong session = openRwSession(library, slot);
+    boolean loggedIn = false;
     try {
       login(library, session, Pkcs11Constants.CKU_SO, soPin);
+      loggedIn = true;
       check("C_InitPIN", library.C_InitPIN(session, userPin, new NativeLong(userPin.length)));
       check("C_Logout", library.C_Logout(session));
+      loggedIn = false;
     } finally {
+      if (loggedIn) {
+        library.C_Logout(session);
+      }
       library.C_CloseSession(session);
     }
   }
@@ -1047,11 +1053,15 @@ final class Pkcs11Token implements AutoCloseable {
       return new byte[0];
     }
     Memory memory = new Memory(length);
-    Pkcs11Structs.Attribute[] second = writeTemplate(attribute(type, memory, length));
-    check(
-        "C_GetAttributeValue",
-        cryptoki.C_GetAttributeValue(session, object, second[0].getPointer(), new NativeLong(1)));
-    return memory.getByteArray(0, length);
+    try {
+      Pkcs11Structs.Attribute[] second = writeTemplate(attribute(type, memory, length));
+      check(
+          "C_GetAttributeValue",
+          cryptoki.C_GetAttributeValue(session, object, second[0].getPointer(), new NativeLong(1)));
+      return memory.getByteArray(0, length);
+    } finally {
+      memory.clear();
+    }
   }
 
   @Override

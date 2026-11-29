@@ -180,6 +180,9 @@ public final class IssuanceService {
 
   private CardIssuanceOrchestrator.Result produce(
       ProduceRequest request, BatchMetadata batch, Custody custody) throws Exception {
+    if (request.target.resolvedName().equals(request.sam.resolvedName())) {
+      throw new IllegalArgumentException("the card and SAM readers must differ");
+    }
     custody.requireProductionClean(request.producer);
     byte[] samCertificate = samCertificate(batch);
     CapInfo cap = CapInfo.read(request.cap);
