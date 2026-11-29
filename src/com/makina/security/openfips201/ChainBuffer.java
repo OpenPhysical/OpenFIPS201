@@ -30,7 +30,6 @@ import javacard.framework.APDU;
 import javacard.framework.ISO7816;
 import javacard.framework.ISOException;
 import javacard.framework.JCSystem;
-import javacard.framework.SystemException;
 import javacard.framework.Util;
 import org.globalplatform.SecureChannel;
 
@@ -111,17 +110,9 @@ final class ChainBuffer {
     dataPtr = JCSystem.makeTransientObjectArray((short) 1, JCSystem.CLEAR_ON_DESELECT);
     ownerPtr = JCSystem.makeTransientObjectArray((short) 1, JCSystem.CLEAR_ON_DESELECT);
     context = JCSystem.makeTransientShortArray(LENGTH_CONTEXT, JCSystem.CLEAR_ON_DESELECT);
-    scpResponse = allocateScpResponseBuffer();
+    scpResponse = JCSystem.makeTransientByteArray(MAX_SCP_RESPONSE, JCSystem.CLEAR_ON_DESELECT);
 
     reset();
-  }
-
-  private static byte[] allocateScpResponseBuffer() {
-    try {
-      return JCSystem.makeTransientByteArray(MAX_SCP_RESPONSE, JCSystem.CLEAR_ON_DESELECT);
-    } catch (SystemException e) {
-      return new byte[MAX_SCP_RESPONSE];
-    }
   }
 
   /**
