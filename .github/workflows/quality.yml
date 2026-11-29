@@ -104,7 +104,12 @@ jobs:
           mkdir -p "$out"
           cp build/matrix/*/bin/*.cap "$out/"
           cp build/matrix/*/bin/*.cap.properties "$out/"
-          cp build/bin/IssuerSam.cap build/bin/IssuerSam.cap.properties "$out/"
+          cp build/bin/OpenPhysicalIssuerSam-*.cap "$out/"
+          cp build/bin/OpenPhysicalIssuerSam-*.cap.properties "$out/"
+          cap_count=$(ls -1 "$out"/*.cap | wc -l)
+          prop_count=$(ls -1 "$out"/*.cap.properties | wc -l)
+          test "$cap_count" -eq 9
+          test "$prop_count" -eq 9
           (cd "$out" && LC_ALL=C sha256sum *.cap *.cap.properties > SHA256SUMS.txt)
           cat "$out/SHA256SUMS.txt"
 
