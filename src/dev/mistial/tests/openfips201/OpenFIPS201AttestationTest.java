@@ -1039,13 +1039,13 @@ class OpenFIPS201AttestationTest extends OpenFIPS201TestSupport {
     final byte[] point = defineAndGenerateAuthority();
     final String opid = opid();
 
-    // A certificate above the 0x2F8-octet maximum no longer fits the load command staging buffer
-    // (30 82 LL LL 70 82 LL LL <certificate> in 0x300 octets): the reassembly overrun is 6700.
+    // A certificate above the 0x2F8-octet maximum fits in the 784-octet staging buffer and is
+    // rejected by PIVAttestation.loadAuthorityCertificate with SW_FILE_FULL (6A84).
     // The signature length varies by a few octets between signings.
     F9Profile padded = paddedProfile(issuer, point, opid, 0x300);
     int oversize = issuer.sign(padded).length;
     assertTrue(oversize > 0x2FA && oversize < 0x308, "fixture size " + oversize);
-    assertLoadRejected(issuer, padded, ISO7816.SW_WRONG_LENGTH, "oversize certificate");
+    assertLoadRejected(issuer, padded, ISO7816.SW_FILE_FULL, "oversize certificate");
 
     X500Name large = new X500Name("C=US,O=" + repeated('O', 32) + ",CN=" + repeated('C', 32));
     F9Profile largeSubject = issuer.profile(point, opid(), large);
