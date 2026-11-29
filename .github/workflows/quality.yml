@@ -41,6 +41,9 @@ jobs:
       - name: Check shell syntax
         run: git ls-files -z '*.sh' | xargs -0 -r -n1 bash -n
 
+      - name: Check locked jCardEngine builder tests
+        run: python3 -m unittest tools/jcardengine/test_build.py
+
   test:
     name: Eight-profile test matrix
     runs-on: ubuntu-24.04
@@ -58,7 +61,7 @@ jobs:
           net-read-token: ${{ secrets.OPENPHYSICAL_NET_READ_TOKEN }}
 
       - name: Install vector validation dependency
-        run: python -m pip install cryptography
+        run: python -m pip install cryptography==44.0.1
 
       - name: Check optimized cryptographic vector validation
         run: python -m unittest discover -s test-vectors/sam -p 'test_*.py' -v
@@ -67,6 +70,9 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+
+      - name: Build locked jCardEngine provider
+        uses: ./.github/actions/build-jcardengine
 
       - uses: actions/cache@v6
         with:
@@ -90,7 +96,26 @@ jobs:
           LC_ALL: C.UTF-8
         run: tools/ant/bin/ant -f build/build.xml test-all
 
-      - name: Upload verification artifacts
+      - name: Package release CAP artifacts and SHA-256 manifest
+        run: |
+          set -euo pipefail
+          out="build/release-artifacts"
+          rm -rf "$out"
+          mkdir -p "$out"
+          cp build/matrix/*/bin/*.cap "$out/"
+          cp build/matrix/*/bin/*.cap.properties "$out/"
+          cp build/bin/IssuerSam.cap build/bin/IssuerSam.cap.properties "$out/"
+          (cd "$out" && LC_ALL=C sha256sum *.cap *.cap.properties > SHA256SUMS.txt)
+          cat "$out/SHA256SUMS.txt"
+
+      - name: Upload release CAP artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: openfips201-release-artifacts
+          path: build/release-artifacts/
+          if-no-files-found: error
+
+      - name: Upload verification reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -98,7 +123,6 @@ jobs:
           path: |
             build/matrix/*/build.log
             build/matrix/*/reports/
-            build/matrix/*/bin/*.cap
             build/sp800-85b-personalization/
           if-no-files-found: ignore
 
@@ -125,6 +149,9 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+
+      - name: Build locked jCardEngine provider
+        uses: ./.github/actions/build-jcardengine
 
       - uses: actions/cache@v6
         with:

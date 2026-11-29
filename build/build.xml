@@ -121,6 +121,15 @@
     <get src="https://repo1.maven.org/maven2/org/apache/ivy/ivy/${ivy.version}/ivy-${ivy.version}.jar"
          dest="${ivy.jar}"
          skipexisting="true" />
+    <checksum file="${ivy.jar}" algorithm="SHA-256" property="ivy.jar.sha256" />
+    <fail message="Unexpected SHA-256 for ${ivy.jar}: ${ivy.jar.sha256}">
+      <condition>
+        <not>
+          <equals arg1="${ivy.jar.sha256}"
+                  arg2="9502aa5aabf0b1484924a13ef4b5d24f121f7f91aab6768f11cc9d0906c0803b" />
+        </not>
+      </condition>
+    </fail>
   </target>
 
   <target name="verify-jcard-default" unless="jcard.engine.override">
