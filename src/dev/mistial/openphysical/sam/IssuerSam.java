@@ -213,9 +213,13 @@ public final class IssuerSam extends Applet implements AppletEvent, ExtendedLeng
         }
         return;
       case SamConst.INS_SET_OPERATOR_PIN:
-        requirePersonalization();
-        requireP1P2(p1, p2, (byte) 0, SamConst.P2_OPERATOR_PIN);
-        personalization.setOperatorPin(buffer, offset, length);
+        try {
+          requirePersonalization();
+          requireP1P2(p1, p2, (byte) 0, SamConst.P2_OPERATOR_PIN);
+          personalization.setOperatorPin(buffer, offset, length);
+        } finally {
+          Util.arrayFillNonAtomic(buffer, offset, length, (byte) 0);
+        }
         return;
       case SamConst.INS_GENERATE_SAM_KEY:
         requirePersonalization();
@@ -244,7 +248,11 @@ public final class IssuerSam extends Applet implements AppletEvent, ExtendedLeng
         send(apdu, personalization.lock());
         return;
       case SamConst.INS_VERIFY_PIN:
-        processVerifyPin(buffer, p1, p2, offset, length);
+        try {
+          processVerifyPin(buffer, p1, p2, offset, length);
+        } finally {
+          Util.arrayFillNonAtomic(buffer, offset, length, (byte) 0);
+        }
         return;
       case SamConst.INS_BEGIN_ISSUANCE:
         requireOperator();
@@ -291,10 +299,14 @@ public final class IssuerSam extends Applet implements AppletEvent, ExtendedLeng
         send(apdu, ledger.close());
         return;
       case SamConst.INS_CHANGE_OPERATOR_PIN:
-        requireSecureChannel();
-        requireP1P2(p1, p2, (byte) 0, SamConst.P2_OPERATOR_PIN);
-        if (!state.isLive()) ISOException.throwIt(ISO7816.SW_CONDITIONS_NOT_SATISFIED);
-        personalization.changeOperatorPin(buffer, offset, length);
+        try {
+          requireSecureChannel();
+          requireP1P2(p1, p2, (byte) 0, SamConst.P2_OPERATOR_PIN);
+          if (!state.isLive()) ISOException.throwIt(ISO7816.SW_CONDITIONS_NOT_SATISFIED);
+          personalization.changeOperatorPin(buffer, offset, length);
+        } finally {
+          Util.arrayFillNonAtomic(buffer, offset, length, (byte) 0);
+        }
         return;
       case SamConst.INS_GENERATE_TRANSPORT_KEY:
         requirePersonalization();
@@ -585,6 +597,13 @@ public final class IssuerSam extends Applet implements AppletEvent, ExtendedLeng
   //
 
   private void processSelect(APDU apdu, byte[] buffer) {
+    // Complete secret zeroization if power was lost after commitTerminate() committed
+    // LC_TERMINATED.
+    if (state.lifecycle == SamConst.LC_TERMINATED
+        && (crypto.samPrivate.isInitialized() || crypto.fpeKey.isInitialized())) {
+      crypto.clearSamKey();
+      state.clearLcgSecrets();
+    }
     // FCI: 6F { 80 02 version, 81 01 lifecycle }
     buffer[0] = (byte) 0x6F;
     buffer[1] = (byte) 0x07;
@@ -603,7 +622,14 @@ public final class IssuerSam extends Applet implements AppletEvent, ExtendedLeng
       // A new secure-channel session starts a new operator session.
       state.operatorPin.reset();
     }
-    short length = GPSystem.getSecureChannel().processSecurity(apdu);
+    SecureChannel secureChannel = GPSystem.getSecureChannel();
+    short length = secureChannel.processSecurity(apdu);
+    // IssuerSam does not wrap responses; fail closed if R-MAC or R-ENCRYPTION was negotiated.
+    if ((secureChannel.getSecurityLevel() & (SecureChannel.R_MAC | SecureChannel.R_ENCRYPTION))
+        != (byte) 0) {
+      secureChannel.resetSecurity();
+      ISOException.throwIt(ISO7816.SW_SECURITY_STATUS_NOT_SATISFIED);
+    }
     apdu.setOutgoingAndSend(apdu.getOffsetCdata(), length);
   }
 

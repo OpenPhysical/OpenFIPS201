@@ -408,6 +408,7 @@ final class SamPersonalization {
     if (JCSystem.getMaxCommitCapacity() < SamConst.MIN_COMMIT_CAPACITY) {
       ISOException.throwIt(SamConst.SW_EXHAUSTED);
     }
+    crypto.clearTransportKey();
     return ledger.genesis();
   }
 

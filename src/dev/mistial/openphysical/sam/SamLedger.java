@@ -574,6 +574,13 @@ final class SamLedger {
       }
       U32.fromDecimal(
           scratch, SamConst.S_DEC_N, SamConst.CIN_DIGITS, scratch, SamConst.S_DEC_COUNT);
+      // The 10^8-th issued OPID wraps lcgX back to x0, so recoverIndex returns 0.
+      if (U32.isZero(scratch, SamConst.S_DEC_COUNT, SamConst.LENGTH_U32)
+          && U32.compare(state.issued, (short) 0, SamConst.MODULUS, (short) 0, SamConst.LENGTH_U32)
+              == 0) {
+        Util.arrayCopyNonAtomic(
+            SamConst.MODULUS, (short) 0, scratch, SamConst.S_DEC_COUNT, SamConst.LENGTH_U32);
+      }
       io[cursor++] = (byte) 0x83;
       io[cursor++] = (byte) SamConst.LENGTH_U32;
       cursor =

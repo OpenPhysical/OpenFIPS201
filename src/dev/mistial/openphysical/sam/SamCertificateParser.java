@@ -100,6 +100,7 @@ final class SamCertificateParser {
     short serial = DERValidator.derContentOffset(cert, cursor, serialEnd);
     short serialLength = (short) (serialEnd - serial);
     if (serialLength < (short) 1 || serialLength > (short) 20) fail();
+    if (serialLength == (short) 1 && cert[serial] == (byte) 0x00) fail();
     if ((cert[serial] & (byte) 0x80) != (byte) 0) fail();
     if (serialLength > (short) 1
         && cert[serial] == (byte) 0x00

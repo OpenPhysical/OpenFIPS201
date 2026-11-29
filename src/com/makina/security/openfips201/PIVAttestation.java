@@ -703,6 +703,7 @@ final class PIVAttestation {
   private static void parseExtensions(
       byte[] buffer, short cursor, short end, byte[] work, short workOffset) {
     if (cursor >= end) ISOException.throwIt(ISO7816.SW_WRONG_DATA);
+    short start = cursor;
     byte seen = (byte) 0;
     while (cursor < end) {
       short extensionEnd = requireObject(buffer, cursor, end, (byte) 0x30);
@@ -710,6 +711,7 @@ final class PIVAttestation {
       short oidEnd = requireObject(buffer, element, extensionEnd, (byte) 0x06);
       short oid = DERValidator.derContentOffset(buffer, element, oidEnd);
       DERValidator.validateOid(buffer, oid, oidEnd);
+      requireUniqueExtensionOid(buffer, start, cursor, oid, (short) (oidEnd - oid));
       element = oidEnd;
 
       boolean critical = false;
@@ -758,6 +760,23 @@ final class PIVAttestation {
       cursor = extensionEnd;
     }
     if (seen != SEEN_ALL) ISOException.throwIt(ISO7816.SW_WRONG_DATA);
+  }
+
+  /** Rejects duplicate extension OIDs across all extensions (RFC 5280 Section 4.2). */
+  private static void requireUniqueExtensionOid(
+      byte[] buffer, short start, short current, short oid, short oidLength) {
+    short scan = start;
+    while (scan < current) {
+      short extEnd = DERValidator.derObjectEnd(buffer, scan, current);
+      short elem = DERValidator.derContentOffset(buffer, scan, extEnd);
+      short prevOidEnd = DERValidator.derObjectEnd(buffer, elem, extEnd);
+      short prevOid = DERValidator.derContentOffset(buffer, elem, prevOidEnd);
+      if ((short) (prevOidEnd - prevOid) == oidLength
+          && Util.arrayCompare(buffer, prevOid, buffer, oid, oidLength) == (byte) 0) {
+        ISOException.throwIt(ISO7816.SW_WRONG_DATA);
+      }
+      scan = extEnd;
+    }
   }
 
   /** Requires a critical extension whose extnValue equals an exact DER encoding. */
@@ -874,7 +893,7 @@ final class PIVAttestation {
     writer.write((byte) 0x00);
     writer.write(scratch, CERT_SIGNATURE_OFFSET, signatureLength);
     writer.end();
-    return writer.getOffset();
+    return (short) (writer.getOffset() - outOffset);
   }
 
   /**
