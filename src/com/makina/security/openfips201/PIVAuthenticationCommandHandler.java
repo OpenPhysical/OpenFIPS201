@@ -663,13 +663,18 @@ final class PIVAuthenticationCommandHandler {
       maximumResponseLength = (short) ((short) (challengeLength * (short) 2) + (short) 8);
     }
 
+    // Copy the input challenge into a non-overlapping upper region of scratch before writing
+    // the response header and invoking hardware crypto primitives.
+    short inputCopyOffset = (short) 400;
+    Util.arrayCopyNonAtomic(scratch, challengeOffset, scratch, inputCopyOffset, challengeLength);
+
     TLVWriter writer = tlvWriter;
     short offset = beginChallengeResponse(writer, maximumResponseLength);
 
     // Sign the CHALLENGE data to the location specified by 'offset'
     short length;
     try {
-      length = key.sign(scratch, challengeOffset, challengeLength, scratch, offset);
+      length = key.sign(scratch, inputCopyOffset, challengeLength, scratch, offset);
     } catch (ISOException e) {
       authenticateReset();
       throw e;
@@ -679,6 +684,8 @@ final class PIVAuthenticationCommandHandler {
       // ISOException status words from the key implementation are preserved by the prior catch.
       ISOException.throwIt(ISO7816.SW_WRONG_DATA);
       return ZERO; // Keep static analyser happy
+    } finally {
+      PIVSecurityProvider.zeroise(scratch, inputCopyOffset, challengeLength);
     }
 
     length = finishChallengeResponse(writer, offset, length);
@@ -707,14 +714,19 @@ final class PIVAuthenticationCommandHandler {
       ISOException.throwIt(ISO7816.SW_WRONG_DATA);
     }
 
-    // The raw RSA result is written in place after reserving its exact BER length field.
+    // Copy the input block into a non-overlapping upper region of scratch before writing the
+    // response header and invoking hardware RSA decryption.
+    short inputCopyOffset = (short) 400;
+    Util.arrayCopyNonAtomic(scratch, challengeOffset, scratch, inputCopyOffset, challengeLength);
+
+    // The raw RSA result is written after reserving its exact BER length field.
     TLVWriter writer = tlvWriter;
     short offset = beginChallengeResponse(writer, challengeLength);
 
     // Decrypt the CHALLENGE data
     short length;
     try {
-      length = key.keyAgreement(scratch, challengeOffset, challengeLength, scratch, offset, null);
+      length = key.keyAgreement(scratch, inputCopyOffset, challengeLength, scratch, offset, null);
     } catch (ISOException e) {
       authenticateReset();
       throw e;
@@ -722,6 +734,8 @@ final class PIVAuthenticationCommandHandler {
       authenticateReset();
       ISOException.throwIt(ISO7816.SW_WRONG_DATA);
       return ZERO; // Keep static analyser happy
+    } finally {
+      PIVSecurityProvider.zeroise(scratch, inputCopyOffset, challengeLength);
     }
 
     if (length <= ZERO || isAllZero(scratch, offset, length)) {
@@ -1131,6 +1145,12 @@ final class PIVAuthenticationCommandHandler {
       failAuthentication(ISO7816.SW_WRONG_DATA);
     }
 
+    // Copy the peer point into a non-overlapping upper region of scratch before writing the
+    // response header and invoking hardware ECDH.
+    short inputCopyOffset = (short) 400;
+    Util.arrayCopyNonAtomic(
+        scratch, exponentiationOffset, scratch, inputCopyOffset, exponentiationLength);
+
     // Write out the response TLV, passing through the block length as an indicative maximum
     TLVWriter writer = tlvWriter;
     writer.init(
@@ -1144,14 +1164,18 @@ final class PIVAuthenticationCommandHandler {
     writer.writeLength(key.getKeyLengthBytes());
 
     // Compute the shared secret
-    length =
-        key.keyAgreement(
-            scratch,
-            exponentiationOffset,
-            exponentiationLength,
-            scratch,
-            writer.getOffset(),
-            ecPointValidator);
+    try {
+      length =
+          key.keyAgreement(
+              scratch,
+              inputCopyOffset,
+              exponentiationLength,
+              scratch,
+              writer.getOffset(),
+              ecPointValidator);
+    } finally {
+      PIVSecurityProvider.zeroise(scratch, inputCopyOffset, exponentiationLength);
+    }
 
     // Move to the end of the key agreement output data
     writer.move(length);

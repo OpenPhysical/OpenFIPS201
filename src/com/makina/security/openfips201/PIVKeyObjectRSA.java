@@ -268,7 +268,10 @@ final class PIVKeyObjectRSA extends PIVKeyObjectPKI {
   @Override
   short sign(byte[] inBuffer, short inOffset, short inLength, byte[] outBuffer, short outOffset)
       throws ISOException {
-    return crypto.doSign(privateKey, inBuffer, inOffset, inLength, outBuffer, outOffset);
+    return padBlock(
+        outBuffer,
+        outOffset,
+        crypto.doSign(privateKey, inBuffer, inOffset, inLength, outBuffer, outOffset));
   }
 
   /* Implements RSA Key Transport, which is just a private decrypt operation */
@@ -281,7 +284,26 @@ final class PIVKeyObjectRSA extends PIVKeyObjectPKI {
       short outOffset,
       ECPointValidator validator) {
     // PIVCrypto.doKeyTransport rejects a block whose length differs from the modulus length.
-    return crypto.doKeyTransport(privateKey, inBuffer, inOffset, inLength, outBuffer, outOffset);
+    return padBlock(
+        outBuffer,
+        outOffset,
+        crypto.doKeyTransport(privateKey, inBuffer, inOffset, inLength, outBuffer, outOffset));
+  }
+
+  /**
+   * Restores leading zero bytes that some Java Card 3.0.5 {@code ALG_RSA_NOPAD} providers strip
+   * from raw RSA outputs.
+   */
+  private short padBlock(byte[] outBuffer, short outOffset, short resultLength) {
+    short blockLength = getBlockLength();
+    if (resultLength > (short) 0 && resultLength < blockLength) {
+      short pad = (short) (blockLength - resultLength);
+      Util.arrayCopyNonAtomic(
+          outBuffer, outOffset, outBuffer, (short) (outOffset + pad), resultLength);
+      Util.arrayFillNonAtomic(outBuffer, outOffset, pad, (byte) 0);
+      return blockLength;
+    }
+    return resultLength;
   }
 
   @Override

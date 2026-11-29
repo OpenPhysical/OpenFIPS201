@@ -58,8 +58,9 @@ final class PIV {
   //
 
   // Transient buffer allocation
-  // RSA-3072 pairwise testing keeps input and output in separate 384-byte regions.
-  static final short LENGTH_SCRATCH = (short) 768;
+  // RSA-3072 challenge response (up to 392 bytes) and non-overlapping input copy (384 bytes)
+  // require 776 bytes; round up to 784.
+  static final short LENGTH_SCRATCH = (short) 784;
 
   //
   // Static PIV identifiers
@@ -94,7 +95,7 @@ final class PIV {
   // #if VCI_CS2
   static final byte ID_ALG_ECC_SM = ID_ALG_ECC_CS2;
   static final byte OPACITY_KDF_ALG_ID = (byte) 0x09;
-  static final short LENGTH_SM_RESPONSE = (short) 320;
+  static final short LENGTH_SM_RESPONSE = (short) 448;
   static final short OPACITY_HASH_TMP = (short) 160;
   // #else
   static final byte ID_ALG_ECC_SM = ID_ALG_ECC_CS7;
