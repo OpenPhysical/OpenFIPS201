@@ -229,16 +229,51 @@ public final class SecureFiles {
   }
 
   /**
+   * Atomically reserves a new owner-only file with mode 0600, failing if it already exists or if
+   * the parent directory is missing.
+   */
+  public static Path reserveNew(Path file) throws IOException {
+    Set<java.nio.file.OpenOption> options = new java.util.HashSet<java.nio.file.OpenOption>();
+    options.add(StandardOpenOption.WRITE);
+    options.add(StandardOpenOption.CREATE_NEW);
+    options.add(LinkOption.NOFOLLOW_LINKS);
+    try (FileChannel channel = FileChannel.open(file, options, fileAttributes(file))) {
+      channel.force(true);
+    }
+    syncDirectory(parentOf(file));
+    return file;
+  }
+
+  /**
+   * Writes {@code content} into a previously reserved owner-only file without following symlinks,
+   * then forces it to disk.
+   */
+  public static Path writeReserved(Path file, byte[] content) throws IOException {
+    Set<java.nio.file.OpenOption> options = new java.util.HashSet<java.nio.file.OpenOption>();
+    options.add(StandardOpenOption.WRITE);
+    options.add(StandardOpenOption.TRUNCATE_EXISTING);
+    options.add(LinkOption.NOFOLLOW_LINKS);
+    try (FileChannel channel = FileChannel.open(file, options)) {
+      ByteBuffer buffer = ByteBuffer.wrap(content);
+      while (buffer.hasRemaining()) {
+        channel.write(buffer);
+      }
+      channel.force(true);
+    }
+    return file;
+  }
+
+  /**
    * Appends {@code line} to {@code file} under an exclusive {@link FileChannel#lock()}, then forces
-   * it. A missing file is created with mode 0600.
+   * it. A missing file is created with mode 0600. Refuses symlinks atomically via NOFOLLOW_LINKS.
    */
   public static Path appendLine(Path file, String line) throws IOException {
     boolean created = !Files.exists(file, LinkOption.NOFOLLOW_LINKS);
-    if (!created && Files.isSymbolicLink(file)) {
-      throw new IOException("Refusing to append to symbolic link: " + file);
-    }
-    Set<StandardOpenOption> options =
-        EnumSet.of(StandardOpenOption.WRITE, StandardOpenOption.APPEND, StandardOpenOption.CREATE);
+    Set<java.nio.file.OpenOption> options = new java.util.HashSet<java.nio.file.OpenOption>();
+    options.add(StandardOpenOption.WRITE);
+    options.add(StandardOpenOption.APPEND);
+    options.add(StandardOpenOption.CREATE);
+    options.add(LinkOption.NOFOLLOW_LINKS);
     byte[] bytes = (line.endsWith("\n") ? line : line + "\n").getBytes(StandardCharsets.UTF_8);
     try (FileChannel channel = FileChannel.open(file, options, fileAttributes(file));
         FileLock ignored = channel.lock()) {

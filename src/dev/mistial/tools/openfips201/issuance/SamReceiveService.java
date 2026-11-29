@@ -144,6 +144,7 @@ public final class SamReceiveService {
       Arrays.fill(encoded, (byte) 0);
     }
     byte[] handoffPin = secret.pin();
+    boolean stockKeyReserved = false;
     try {
       ScpConfig handoff = secret.scp(bundle.scpKeyVersion());
       PublicKey samKey = samX509.getPublicKey();
@@ -169,21 +170,23 @@ public final class SamReceiveService {
         }
       }
       if (request.stockKeyOut != null) {
-        if (java.nio.file.Files.exists(request.stockKeyOut)) {
-          throw new IllegalArgumentException(
-              "stock key destination already exists: " + request.stockKeyOut);
-        }
-        java.nio.file.Path parent = request.stockKeyOut.toAbsolutePath().getParent();
-        if (parent != null && !java.nio.file.Files.isDirectory(parent)) {
-          throw new IllegalArgumentException(
-              "stock key destination directory does not exist: " + parent);
-        }
+        SecureFiles.reserveNew(request.stockKeyOut);
+        stockKeyReserved = true;
       }
       new CardKeyRotationService().rotate(transport, handoff, production, false);
       try (GlobalPlatformSession session =
           transport.openGlobalPlatformSession(ApduSamClient.SAM_AID, production.config)) {
         ApduSamClient.secure(session).changeOperatorPin(handoffPin, request.operatorPin);
       }
+    } catch (Exception e) {
+      if (stockKeyReserved) {
+        try {
+          java.nio.file.Files.deleteIfExists(request.stockKeyOut);
+        } catch (Exception deleteFailure) {
+          e.addSuppressed(deleteFailure);
+        }
+      }
+      throw e;
     } finally {
       Arrays.fill(handoffPin, (byte) 0);
       secret.wipe();
@@ -216,7 +219,10 @@ public final class SamReceiveService {
     batch.sam.notBefore = samX509.getNotBefore().toInstant().toString();
     batch.sam.notAfter = samX509.getNotAfter().toInstant().toString();
     batch.sam.scpKeyVersion = production.config.keyVersion;
-    String stockKey = BatchRules.newStockKey(batch, request.stockKeyOut);
+    String stockKey =
+        stockKeyReserved
+            ? BatchRules.newStockKeyReserved(batch, request.stockKeyOut)
+            : BatchRules.newStockKey(batch, null);
     batch.writeNew();
     StringWriter text = new StringWriter();
     try (JcaPEMWriter writer = new JcaPEMWriter(text)) {

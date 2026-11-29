@@ -624,12 +624,14 @@ public final class AttestationVerifier {
                   dev.mistial.tools.openfips201.issuance.SamLedgerEntry.parse(candidate.entry()),
                   candidate.signature());
         } catch (RuntimeException malformed) {
-          continue;
+          throw new IllegalArgumentException("Malformed VOID entry in voids set", malformed);
         }
-        if (entry.entry.type != dev.mistial.tools.openfips201.issuance.SamLedgerEntry.TYPE_VOID
-            || !entry.verify(sam.jdk.getPublicKey())) {
-          continue;
-        }
+        require(
+            entry.entry.type == dev.mistial.tools.openfips201.issuance.SamLedgerEntry.TYPE_VOID,
+            "Supplied VOID entry has unexpected ledger type " + entry.entry.type);
+        require(
+            entry.verify(sam.jdk.getPublicKey()),
+            "Supplied VOID entry failed SAM signature verification");
         signed++;
         require(
             !opid.toPrinted().equals(entry.entry.opid),

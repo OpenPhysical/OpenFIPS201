@@ -157,8 +157,17 @@ public final class ApduPivIssuanceClient implements PivIssuanceClient {
       leaf = proofs.collectPlainProof(transport, pivAid, proofSlot, proofPin);
     } catch (Exception e) {
       try (GlobalPlatformSession cleanup = transport.openGlobalPlatformSession(pivAid, stockScp)) {
-        proofs.deleteCreatedProofKey(cleanup, proofSlot);
-        randomizeProofPin(proofs, cleanup);
+        try {
+          proofs.deleteCreatedProofKey(cleanup, proofSlot);
+        } catch (Exception deleteFailure) {
+          e.addSuppressed(deleteFailure);
+        } finally {
+          try {
+            randomizeProofPin(proofs, cleanup);
+          } catch (Exception pinFailure) {
+            e.addSuppressed(pinFailure);
+          }
+        }
       } catch (Exception cleanupFailure) {
         e.addSuppressed(cleanupFailure);
       }

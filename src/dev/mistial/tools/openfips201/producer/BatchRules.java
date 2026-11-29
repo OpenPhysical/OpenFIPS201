@@ -99,6 +99,20 @@ public final class BatchRules {
    * @return the hex key, or null when written to {@code out}
    */
   public static String newStockKey(BatchMetadata metadata, Path out) throws IOException {
+    return writeStockKey(metadata, out, false);
+  }
+
+  /**
+   * As {@link #newStockKey(BatchMetadata, Path)}, but writes into an already-reserved exclusive
+   * file created by {@link SecureFiles#reserveNew(Path)}.
+   */
+  public static String newStockKeyReserved(BatchMetadata metadata, Path reservedOut)
+      throws IOException {
+    return writeStockKey(metadata, reservedOut, true);
+  }
+
+  private static String writeStockKey(BatchMetadata metadata, Path out, boolean reserved)
+      throws IOException {
     byte[] stockKey = new byte[16];
     new SecureRandom().nextBytes(stockKey);
     try {
@@ -116,7 +130,11 @@ public final class BatchRules {
       }
       content[hex.length] = '\n';
       try {
-        SecureFiles.writeNew(out, content);
+        if (reserved) {
+          SecureFiles.writeReserved(out, content);
+        } else {
+          SecureFiles.writeNew(out, content);
+        }
       } finally {
         Arrays.fill(content, (byte) 0);
         Arrays.fill(hex, '\0');

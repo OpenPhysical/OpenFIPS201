@@ -243,9 +243,18 @@ public final class OpenFips201Tool implements Callable<Integer> {
         @Option(names = "--new-key-version", defaultValue = "1")
         int newKeyVersion;
 
+        @Option(
+            names = "--yes",
+            description = "Confirm irreversible key rotation on a physical PC/SC card.")
+        boolean yes;
+
         @Override
         public Integer call() throws Exception {
           CardTarget card = CardTarget.parse(target);
+          if (!card.isEmulator() && !yes) {
+            throw new IllegalArgumentException(
+                "Rotating SCP keys on a physical card is irreversible; pass --yes to confirm");
+          }
           ScpConfig current = scp();
           byte[] cardKdd =
               CardDiversificationDataService.requireExpectedKdd(
