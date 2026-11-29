@@ -83,7 +83,8 @@ final class PIVSecurityProvider {
   private static final short STATE_HISTORY_NEXT = (short) 0;
   private static final short STATE_LOCAL_PIN_PROVISIONED = (short) 1;
   private static final short STATE_PUK_PROVISIONED = (short) 2;
-  private static final short LENGTH_PERSISTENT_STATE = (short) 3;
+  private static final short STATE_GLOBAL_HISTORY_NEXT = (short) 3;
+  private static final short LENGTH_PERSISTENT_STATE = (short) 4;
 
   // One PIN history entry: AES-128 encryption under pinHistoryKey of SHA-256(padded PIN).
   private static final short LENGTH_PIN_HISTORY_ENTRY = (short) 32;
@@ -150,9 +151,12 @@ final class PIVSecurityProvider {
     globalPIN = new PIVCVMPIN();
 
     // Keep history storage compact and allocate it at install time. Command processing must not
-    // create persistent objects on Java Card.
-    pinHistory = new byte[(short) (Config.LIMIT_PIN_HISTORY * LENGTH_PIN_HISTORY_ENTRY)];
-    pinHistoryOccupied = new byte[Config.LIMIT_PIN_HISTORY];
+    // create persistent objects on Java Card. Local PIN occupies [0..LIMIT_PIN_HISTORY) and
+    // Global PIN occupies [LIMIT_PIN_HISTORY..2*LIMIT_PIN_HISTORY) so neither evicts the other.
+    pinHistory =
+        new byte
+            [(short) ((short) (Config.LIMIT_PIN_HISTORY * (short) 2) * LENGTH_PIN_HISTORY_ENTRY)];
+    pinHistoryOccupied = new byte[(short) (Config.LIMIT_PIN_HISTORY * (short) 2)];
     pinHistoryCandidate =
         JCSystem.makeTransientByteArray(LENGTH_PIN_HISTORY_ENTRY, JCSystem.CLEAR_ON_DESELECT);
     pinHistoryKey =
@@ -635,6 +639,8 @@ final class PIVSecurityProvider {
 
     PIVPIN pin;
     short provisionedFlag;
+    short historyBase = (short) 0;
+    short historyNextSlot = STATE_HISTORY_NEXT;
 
     switch (id) {
       case PIV.ID_CVM_LOCAL_PIN:
@@ -643,10 +649,10 @@ final class PIVSecurityProvider {
         break;
 
       case PIV.ID_CVM_GLOBAL_PIN:
-        // Global PIN is platform-managed and must not evict Local PIN history entries.
         pin = globalPIN;
         provisionedFlag = (short) -1;
-        historyCount = (byte) 0;
+        historyBase = Config.LIMIT_PIN_HISTORY;
+        historyNextSlot = STATE_GLOBAL_HISTORY_NEXT;
         break;
 
       case PIV.ID_CVM_PUK:
@@ -670,10 +676,11 @@ final class PIVSecurityProvider {
         // does not depend on the matching position.
         boolean matched = false;
         for (byte i = 0; i < historyCount; i++) {
-          if (pinHistoryOccupied[i] != FLAG_FALSE
+          short slot = (short) (historyBase + i);
+          if (pinHistoryOccupied[slot] != FLAG_FALSE
               && arrayEqualsConstantTime(
                   pinHistory,
-                  (short) (i * LENGTH_PIN_HISTORY_ENTRY),
+                  (short) (slot * LENGTH_PIN_HISTORY_ENTRY),
                   pinHistoryCandidate,
                   (short) 0,
                   LENGTH_PIN_HISTORY_ENTRY)) {
@@ -696,17 +703,18 @@ final class PIVSecurityProvider {
 
       if (historyCount > (byte) 0) {
         // Move/Roll to the next position we will write to
-        byte next = persistentState[STATE_HISTORY_NEXT];
+        byte next = persistentState[historyNextSlot];
         if (next >= historyCount) next = (byte) 0;
+        short slot = (short) (historyBase + next);
         Util.arrayCopy(
             pinHistoryCandidate,
             (short) 0,
             pinHistory,
-            (short) (next * LENGTH_PIN_HISTORY_ENTRY),
+            (short) (slot * LENGTH_PIN_HISTORY_ENTRY),
             LENGTH_PIN_HISTORY_ENTRY);
-        pinHistoryOccupied[next] = FLAG_TRUE;
+        pinHistoryOccupied[slot] = FLAG_TRUE;
         next = (byte) ((byte) (next + (byte) 1) % historyCount);
-        persistentState[STATE_HISTORY_NEXT] = next;
+        persistentState[historyNextSlot] = next;
       }
       if (ownTransaction) JCSystem.commitTransaction();
     } finally {

@@ -130,7 +130,14 @@ class PIVSecurityProviderPinUpdateTest {
 
     assertEquals(1, depthAtUpdate[0], "The PIN value must be written inside the transaction");
     assertEquals(0, JCSystem.getTransactionDepth(), "The transaction must be committed");
-    assertEquals((byte) 0xFF, pinHistoryOccupied(provider)[0], "History must be recorded");
+    assertEquals(
+        (byte) 0xFF,
+        pinHistoryOccupied(provider)[Config.LIMIT_PIN_HISTORY],
+        "Global PIN history must be recorded in its own ring");
+    assertEquals(
+        (byte) 0x00,
+        pinHistoryOccupied(provider)[0],
+        "Global PIN updates must not overwrite Local PIN history");
   }
 
   @Test
