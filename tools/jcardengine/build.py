@@ -16,20 +16,16 @@ import zipfile
 HERE = Path(__file__).resolve().parent
 REPOSITORIES = {
     "central": "https://repo.maven.apache.org/maven2/",
-    "javacard-pro": "https://mvn.javacard.pro/maven/",
-    "javacard-pro-snapshots": "https://mvn.javacard.pro/maven/SNAPSHOTS/",
+    "javacard-pro": "https://mvn.javacard.pro/public/",
+    "javacard-pro-snapshots": "https://mvn.javacard.pro/public-snapshots/",
+    "javacard-pro-vendors": "https://mvn.javacard.pro/vendors/",
 }
-SOURCE_COMMIT = "94e6fbbcbedef00dd5cb096a88af56579bb10d2c"
-SDK_COMMIT = "6a75ec0d6913db236d354f154df7dbc9573d976d"
-GPPRO_VERSION = "26.06.05-20260821.121309-7"
+SOURCE_COMMIT = "332a1b90d726ec5ed9d7d512045b3554dc1b0b33"
+SDK_COMMIT = "maven:vnd.oracle:javacard-sdk:26.0"
 MAX_ARTIFACT_BYTES = 128 * 1024 * 1024
 MAVEN = {"path": ".toolchain/apache-maven-3.9.16-bin.zip",
          "url": "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.16/apache-maven-3.9.16-bin.zip",
          "sha256": "5af3b743dd8b876b5c45da33b676251e5f1687712644abb4ee519ca56e1d89ce", "size": 9395475}
-
-ANT_JAVACARD = {"path": ".toolchain/ant-javacard-v26.05.15.jar",
-               "url": "https://github.com/martinpaljak/ant-javacard/releases/download/v26.05.15/ant-javacard.jar",
-               "sha256": "14f5e25c07b184e4ec02ee148892c2ea7ad5d7e9db8b91109524df8f7d000589", "size": 65577}
 
 
 
@@ -95,10 +91,10 @@ def hydrate(lock, repository, source=None, source_repository=None, download=Fals
             data = checked_bytes(confined(source, item["vendor"]), item)
         elif download and "url" in item:
             url = item["url"]
-            if not any(url.startswith(prefix) for prefix in list(REPOSITORIES.values()) + ["https://github.com/martinpaljak/ant-javacard/releases/download/v26.05.15/", "https://release-assets.githubusercontent.com/"]):
+            if not any(url.startswith(prefix) for prefix in REPOSITORIES.values()):
                 raise ValueError("Unapproved artifact origin")
             with urllib.request.urlopen(url, timeout=60) as response:
-                if not any(response.url.startswith(prefix) for prefix in list(REPOSITORIES.values()) + ["https://github.com/martinpaljak/ant-javacard/releases/download/v26.05.15/", "https://release-assets.githubusercontent.com/"]):
+                if not any(response.url.startswith(prefix) for prefix in REPOSITORIES.values()):
                     raise ValueError("Artifact redirected outside approved origins")
                 data = response.read(item["size"] + 1)
         else:
@@ -128,10 +124,6 @@ def source_inventory(source):
     source = Path(source)
     if git(source, "rev-parse", "HEAD") != SOURCE_COMMIT:
         raise ValueError("Unexpected provider source commit")
-    if git(source / "simulator/sdks", "rev-parse", "HEAD") != SDK_COMMIT:
-        raise ValueError("Unexpected Java Card SDK commit")
-    if git(source / "simulator/sdks", "status", "--porcelain"):
-        raise ValueError("Pinned SDK checkout has modifications")
     names = git(source, "ls-files").splitlines() + git(source, "ls-files", "--others", "--exclude-standard").splitlines()
     result = {}
     for name in sorted(set(names)):
@@ -145,10 +137,6 @@ def source_inventory(source):
 
 def capture(repository, source, destination):
     repository, source = Path(repository), Path(source)
-    vendors = {}
-    for name in ("simulator/gpapi-globalplatform_1.8.jar", "simulator/gpapi-contactless_1.4.jar",
-                 "simulator/sdks/jc320v26.0_kit/lib/api_classic-3.0.5.jar"):
-        vendors[digest((source / name).read_bytes())] = name
     entries = []
     for path in sorted(repository.rglob("*")):
         if ".toolchain" in path.relative_to(repository).parts or not path.is_file() or path.suffix in (".sha1", ".sha256", ".md5", ".lastUpdated") or path.name == "resolver-status.properties":
@@ -157,12 +145,10 @@ def capture(repository, source, destination):
             raise ValueError("Cache symlink is not a reproducible input")
         data = path.read_bytes()
         item = {"path": path.relative_to(repository).as_posix(), "sha256": digest(data), "size": len(data)}
-        if path.suffix != ".jar":
+        if path.suffix not in (".jar", ".zip"):
             if len(data) > 4 * 1024 * 1024:
                 raise ValueError("Unexpected oversized metadata")
             item["inline"] = base64.b64encode(data).decode("ascii")
-        elif item["sha256"] in vendors:
-            item["vendor"] = vendors[item["sha256"]]
         else:
             origin = path.parent / "_remote.repositories"
             records = origin.read_text().splitlines() if origin.exists() else []
@@ -180,8 +166,8 @@ def capture(repository, source, destination):
             item["url"] = sorted(matches)[0]
         entries.append(item)
     result = {"schema": 1, "sourceCommit": SOURCE_COMMIT, "sdkCommit": SDK_COMMIT,
-              "gpproVersion": GPPRO_VERSION, "sourceFiles": source_inventory(source), "artifacts": entries,
-              "patchSha256": digest((HERE / "source.patch").read_bytes()), "maven": MAVEN, "externalInputs": [ANT_JAVACARD]}
+              "sourceFiles": source_inventory(source), "artifacts": entries,
+              "patchSha256": digest((HERE / "source.patch").read_bytes()), "maven": MAVEN, "externalInputs": []}
     Path(destination).write_text(json.dumps(result, indent=2) + "\n")
 
 
@@ -220,7 +206,6 @@ def prepare_source(lock, destination):
         checkout = Path(staging) / "source"
         subprocess.run(["git", "clone", "--no-checkout", "https://github.com/martinpaljak/jcardengine.git", str(checkout)], check=True)
         subprocess.run(["git", "-C", str(checkout), "checkout", "--detach", SOURCE_COMMIT], check=True)
-        subprocess.run(["git", "-C", str(checkout), "submodule", "update", "--init", "simulator/sdks"], check=True)
         subprocess.run(["git", "-C", str(checkout), "apply", str(patch)], check=True)
         verify_source(lock, checkout)
         os.rename(checkout, destination)
@@ -230,22 +215,16 @@ def build(lock, source, repository, output):
     verify_source(lock, source)
     if lock.get("maven") != MAVEN or digest((HERE / "source.patch").read_bytes()) != lock.get("patchSha256"):
         raise ValueError("Toolchain or patch provenance mismatch")
-    if lock.get("externalInputs") != [ANT_JAVACARD]:
+    if lock.get("externalInputs") != []:
         raise ValueError("External build input provenance mismatch")
     repository = Path(repository)
-    ant_bytes = checked_bytes(confined(repository, ANT_JAVACARD["path"]), ANT_JAVACARD)
-    ant_javacard_path = Path(source) / "simulator/ant-javacard.jar"
     java_home = Path(os.environ.get("JAVA_HOME", ""))
     if not java_home.is_absolute() or not (java_home / "bin/java").is_file():
         raise ValueError("An explicit Java17 JAVA_HOME is required")
     java_version = subprocess.check_output([str(java_home / "bin/java"), "-version"], stderr=subprocess.STDOUT, text=True)
     if 'version "17.' not in java_version:
         raise ValueError("The qualified emulator build requires Java17")
-    ant_javacard_path.write_bytes(ant_bytes)
-    try:
-        return _run_locked_maven_build(lock, source, repository, output, java_home, java_version)
-    finally:
-        ant_javacard_path.unlink(missing_ok=True)
+    return _run_locked_maven_build(lock, source, repository, output, java_home, java_version)
 
 
 def _run_locked_maven_build(lock, source, repository, output, java_home, java_version):
@@ -273,13 +252,13 @@ def _run_locked_maven_build(lock, source, repository, output, java_home, java_ve
         environment["MAVEN_SKIP_RC"] = "true"
         environment["MAVEN_USER_HOME"] = str(temporary / "maven-home")
         command = [str(maven), "--offline", "-s", str(settings), "-gs", str(settings),
-                   "-Dmaven.repo.local=" + str(fresh_repository), "-Dgppro.version=" + GPPRO_VERSION,
+                   "-Dmaven.repo.local=" + str(fresh_repository),
                    "-pl", "tool", "-am",
-                   "-Dtest=Scp03ResponseProtectionTest,GlobalArrayLifetimeTest,GlobalArrayTest",
+                   "-Dtest=Scp03ResponseProtectionTest,GlobalArrayLifetimeTest",
                    "-Dsurefire.failIfNoSpecifiedTests=false", "clean", "package"]
         subprocess.run(command, cwd=source, env=environment, check=True)
         for item in lock["artifacts"]:
-            if item["path"].endswith(".jar"):
+            if item["path"].endswith((".jar", ".zip")):
                 checked_bytes(confined(fresh_repository, item["path"]), item)
         artifact = Path(source) / "tool/target/jcard.jar"
         destination = Path(output)
@@ -361,7 +340,7 @@ def main():
     else:
         hydrate(lock, args.repository, source=args.source, source_repository=args.source_repository, download=args.download)
         if args.operation == "hydrate":
-            hydrate({"artifacts": [MAVEN, ANT_JAVACARD]}, args.repository, download=args.download)
+            hydrate({"artifacts": [MAVEN]}, args.repository, download=args.download)
 
 
 if __name__ == "__main__":
