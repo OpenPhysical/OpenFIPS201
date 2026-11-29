@@ -120,6 +120,40 @@ class StationHandoffEmulatorTest {
   }
 
   @Test
+  void stockKeyOutputFailureLeavesSamHandoffUntouchedAndRetrySucceeds() throws Exception {
+    // An existing stock-key output path must fail BEFORE rotating the SAM or changing its PIN.
+    Path existing = productionHome.resolve("existing-stock-key.txt");
+    Files.write(existing, "occupied\n".getBytes(StandardCharsets.UTF_8));
+    assertThrows(
+        Exception.class,
+        () ->
+            new IssuanceService()
+                .receive(
+                    SoftBatch.PRODUCER,
+                    bed.sam.target(),
+                    bed.bundle,
+                    EmulatorBed.OPERATOR_PIN.clone(),
+                    existing,
+                    custody));
+    assertFalse(BatchMetadata.exists(SoftBatch.PRODUCER, bed.batch));
+
+    // Because the SAM was not mutated, retrying with a fresh path succeeds and writes the key.
+    Path stockKeyOut = productionHome.resolve("fresh-stock-key.txt");
+    SamReceiveService.Result received =
+        new IssuanceService()
+            .receive(
+                SoftBatch.PRODUCER,
+                bed.sam.target(),
+                bed.bundle,
+                EmulatorBed.OPERATOR_PIN.clone(),
+                stockKeyOut,
+                custody);
+    assertEquals(BatchMetadata.STATE_SAM_BOUND, received.batch.state);
+    String written = new String(Files.readAllBytes(stockKeyOut), StandardCharsets.UTF_8).trim();
+    assertEquals(32, written.length());
+  }
+
+  @Test
   void rootStationRefusesAReaderHoldingAPivCard() throws Exception {
     bed.receive(custody);
     CardIssuanceOrchestrator.Result produced =

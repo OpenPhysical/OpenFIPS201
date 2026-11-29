@@ -566,9 +566,7 @@ class SecureMessagingUnwrapPropertyTest {
   }
 
   private AutoCloseable enterEngineContext() throws Exception {
-    Method asCurrent = engine.getClass().getMethod("asCurrent");
-    asCurrent.setAccessible(true);
-    return (AutoCloseable) asCurrent.invoke(engine);
+    return TestAppletContext.enter(engine);
   }
 
   private static Applet unwrapApplet(Applet appletProxy) throws Exception {

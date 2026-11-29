@@ -132,6 +132,29 @@ class CardKeyRotationServiceTest {
     org.mockito.Mockito.verifyNoInteractions(transport);
   }
 
+  @Test
+  void physicalGpKeysRotateRequiresYesBeforeTouchingPcsc() {
+    java.io.StringWriter err = new java.io.StringWriter();
+    picocli.CommandLine cli =
+        new picocli.CommandLine(new dev.mistial.tools.openfips201.OpenFips201Tool())
+            .setErr(new java.io.PrintWriter(err));
+    int exit =
+        cli.execute(
+            "gp",
+            "keys",
+            "rotate",
+            "--target",
+            "pcsc:NonExistentReader",
+            "--current-scp-key",
+            "404142434445464748494A4B4C4D4E4F",
+            "--new-scp-key",
+            "505152535455565758595A5B5C5D5E5F",
+            "--new-scp-key-version",
+            "2");
+    org.junit.jupiter.api.Assertions.assertNotEquals(0, exit);
+    assertTrue(err.toString().contains("--yes"), err.toString());
+  }
+
   private static ScpConfig syntheticKeys(int version, byte value) {
     byte[] key = new byte[AES_128_KEY_BYTES];
     java.util.Arrays.fill(key, value);

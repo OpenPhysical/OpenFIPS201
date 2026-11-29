@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.math.BigInteger;
 import java.security.KeyFactory;
 import java.security.MessageDigest;
@@ -153,7 +152,6 @@ class FipsPowerUpSelfTestsBehaviorTest {
   }
 
   private AutoCloseable enterEngineContext() throws Exception {
-    Method asCurrent = engine.getClass().getMethod("asCurrent");
-    return (AutoCloseable) asCurrent.invoke(engine);
+    return TestAppletContext.enter(engine);
   }
 }

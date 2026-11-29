@@ -519,6 +519,50 @@ class AttestationVerifierTest {
         () -> VerificationRequest.builder().expectCapSha256(new byte[31]));
   }
 
+  @Test
+  void voidVerificationFailsClosedOnMalformedWrongTypeAndInvalidSignature() throws Exception {
+    Chain chain = AttestationTestChains.build();
+
+    // 1. Malformed VOID entry bytes.
+    VerificationReport malformed =
+        AttestationVerifier.verify(
+            chain
+                .request()
+                .voids(
+                    java.util.Collections.singletonList(
+                        new VerificationRequest.SignedVoid(new byte[] {0x01, 0x02}, new byte[64])))
+                .build());
+    assertFails(malformed, AttestationVerifier.F9_NOT_VOIDED);
+
+    // Build a syntactically valid 105-byte ledger entry buffer (version 1, type at offset 1).
+    byte[] issueEntry = new byte[105];
+    issueEntry[0] = 0x01;
+    issueEntry[1] = dev.mistial.tools.openfips201.issuance.SamLedgerEntry.TYPE_ISSUE;
+    VerificationReport wrongType =
+        AttestationVerifier.verify(
+            chain
+                .request()
+                .voids(
+                    java.util.Collections.singletonList(
+                        new VerificationRequest.SignedVoid(issueEntry, new byte[64])))
+                .build());
+    assertFails(wrongType, AttestationVerifier.F9_NOT_VOIDED);
+
+    // 3. Syntactically valid TYPE_VOID entry with an invalid signature.
+    byte[] voidEntry = new byte[105];
+    voidEntry[0] = 0x01;
+    voidEntry[1] = dev.mistial.tools.openfips201.issuance.SamLedgerEntry.TYPE_VOID;
+    VerificationReport badSig =
+        AttestationVerifier.verify(
+            chain
+                .request()
+                .voids(
+                    java.util.Collections.singletonList(
+                        new VerificationRequest.SignedVoid(voidEntry, new byte[64])))
+                .build());
+    assertFails(badSig, AttestationVerifier.F9_NOT_VOIDED);
+  }
+
   // ---- helpers ----
 
   private static String detail(VerificationReport report, String id) {

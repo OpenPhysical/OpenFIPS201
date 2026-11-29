@@ -669,16 +669,20 @@ final class PIV {
       return length;
     }
 
+    // NIST SP 800-73-5 Part 2, Section 3.1.1 and Table 5: algorithm identifier tag 0x80 must
+    // precede the mandatory object identifier tag 0x06 inside tag 0xAC.
+    short oidOffset = findChildTlv(buffer, acOffset, (byte) 0x06);
     short insertOffset =
-        (short)
-            (TLVReader.getDataOffset(buffer, acOffset)
-                + (short) (buffer[(short) (acOffset + 1)] & 0xFF));
+        oidOffset >= (short) 0
+            ? oidOffset
+            : (short)
+                (TLVReader.getDataOffset(buffer, acOffset)
+                    + (short) (buffer[(short) (acOffset + 1)] & 0xFF));
     Util.arrayCopyNonAtomic(
         buffer, insertOffset, buffer, (short) (insertOffset + 3), (short) (end - insertOffset));
     buffer[insertOffset++] = (byte) 0x80;
     buffer[insertOffset++] = (byte) 0x01;
-    // NIST SP 800-73-5 Part 2, Section 3.1.1 and Table 5: advertise 0x27 or 0x2E
-    // only when the application possesses an initialized SM key for that cipher suite.
+    // Advertise 0x27 or 0x2E only when the application possesses an initialized SM key.
     buffer[insertOffset] = smKey.getMechanism();
 
     buffer[(short) (offset + 2)] += (byte) 3;

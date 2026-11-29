@@ -2923,9 +2923,7 @@ class OpenFIPS201SecureMessagingDispatchTest {
   }
 
   private AutoCloseable enterEngineContext() throws Exception {
-    Method asCurrent = engine.getClass().getMethod("asCurrent");
-    asCurrent.setAccessible(true);
-    return (AutoCloseable) asCurrent.invoke(engine);
+    return TestAppletContext.enter(engine);
   }
 
   private static byte[] counter(Object secureMessaging) throws Exception {

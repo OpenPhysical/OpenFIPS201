@@ -144,54 +144,6 @@ public final class SamReceiveService {
       Arrays.fill(encoded, (byte) 0);
     }
     byte[] handoffPin = secret.pin();
-    boolean stockKeyReserved = false;
-    try {
-      ScpConfig handoff = secret.scp(bundle.scpKeyVersion());
-      PublicKey samKey = samX509.getPublicKey();
-      try (GlobalPlatformSession session = openHandoff(transport, handoff, production)) {
-        SamClient sam = ApduSamClient.secure(session);
-        if (!Arrays.equals(ApduSamClient.paramsDigest(sam.parameters()), bundle.paramsDigest())) {
-          throw new IllegalStateException("the SAM holds parameters other than the bundle's");
-        }
-        SamStatus status = new SamOperationsService().signedStatus(sam, samKey);
-        if (!status.isOperational()
-            || status.issued != 0
-            || status.eventSeq != genesis.entry.eventSeq
-            || !Arrays.equals(status.chainHead(), genesis.entry.head())
-            || status.allocationSeq != extension.allocationSeq
-            || !Arrays.equals(status.registryHead(), extension.registryHead())
-            || !Arrays.equals(status.samSki(), KeyIdentifiers.ski(samKey))) {
-          throw new IllegalStateException(
-              "the SAM is not the freshly locked SAM of the bundle (lifecycle "
-                  + SamStatus.lifecycleName(status.lifecycle)
-                  + ", issued "
-                  + status.issued
-                  + ")");
-        }
-      }
-      if (request.stockKeyOut != null) {
-        SecureFiles.reserveNew(request.stockKeyOut);
-        stockKeyReserved = true;
-      }
-      new CardKeyRotationService().rotate(transport, handoff, production, false);
-      try (GlobalPlatformSession session =
-          transport.openGlobalPlatformSession(ApduSamClient.SAM_AID, production.config)) {
-        ApduSamClient.secure(session).changeOperatorPin(handoffPin, request.operatorPin);
-      }
-    } catch (Exception e) {
-      if (stockKeyReserved) {
-        try {
-          java.nio.file.Files.deleteIfExists(request.stockKeyOut);
-        } catch (Exception deleteFailure) {
-          e.addSuppressed(deleteFailure);
-        }
-      }
-      throw e;
-    } finally {
-      Arrays.fill(handoffPin, (byte) 0);
-      secret.wipe();
-    }
-
     BatchMetadata batch = new BatchMetadata();
     batch.producer = request.producer;
     batch.name = name;
@@ -219,10 +171,56 @@ public final class SamReceiveService {
     batch.sam.notBefore = samX509.getNotBefore().toInstant().toString();
     batch.sam.notAfter = samX509.getNotAfter().toInstant().toString();
     batch.sam.scpKeyVersion = production.config.keyVersion;
-    String stockKey =
-        stockKeyReserved
-            ? BatchRules.newStockKeyReserved(batch, request.stockKeyOut)
-            : BatchRules.newStockKey(batch, null);
+
+    String stockKey;
+    boolean stockKeyWritten = false;
+    try {
+      ScpConfig handoff = secret.scp(bundle.scpKeyVersion());
+      PublicKey samKey = samX509.getPublicKey();
+      try (GlobalPlatformSession session = openHandoff(transport, handoff, production)) {
+        SamClient sam = ApduSamClient.secure(session);
+        if (!Arrays.equals(ApduSamClient.paramsDigest(sam.parameters()), bundle.paramsDigest())) {
+          throw new IllegalStateException("the SAM holds parameters other than the bundle's");
+        }
+        SamStatus status = new SamOperationsService().signedStatus(sam, samKey);
+        if (!status.isOperational()
+            || status.issued != 0
+            || status.eventSeq != genesis.entry.eventSeq
+            || !Arrays.equals(status.chainHead(), genesis.entry.head())
+            || status.allocationSeq != extension.allocationSeq
+            || !Arrays.equals(status.registryHead(), extension.registryHead())
+            || !Arrays.equals(status.samSki(), KeyIdentifiers.ski(samKey))) {
+          throw new IllegalStateException(
+              "the SAM is not the freshly locked SAM of the bundle (lifecycle "
+                  + SamStatus.lifecycleName(status.lifecycle)
+                  + ", issued "
+                  + status.issued
+                  + ")");
+        }
+      }
+      // Generate and durably write/fsync the stock key before any irreversible SAM mutation so
+      // disk-full, permission, or path-race I/O errors can never strand a rotated SAM.
+      stockKey = BatchRules.newStockKey(batch, request.stockKeyOut);
+      stockKeyWritten = request.stockKeyOut != null;
+      new CardKeyRotationService().rotate(transport, handoff, production, false);
+      try (GlobalPlatformSession session =
+          transport.openGlobalPlatformSession(ApduSamClient.SAM_AID, production.config)) {
+        ApduSamClient.secure(session).changeOperatorPin(handoffPin, request.operatorPin);
+      }
+    } catch (Exception e) {
+      if (stockKeyWritten) {
+        try {
+          java.nio.file.Files.deleteIfExists(request.stockKeyOut);
+        } catch (Exception deleteFailure) {
+          e.addSuppressed(deleteFailure);
+        }
+      }
+      throw e;
+    } finally {
+      Arrays.fill(handoffPin, (byte) 0);
+      secret.wipe();
+    }
+
     batch.writeNew();
     StringWriter text = new StringWriter();
     try (JcaPEMWriter writer = new JcaPEMWriter(text)) {

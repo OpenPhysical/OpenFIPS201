@@ -195,14 +195,42 @@ class OpenFIPS201VciConformanceTest extends OpenFIPS201TestSupport {
    */
   @Test
   void applicationPropertyTemplateAdvertisesSecureMessagingWithoutVci() {
-    byte[] advertisement = new byte[] {(byte) 0x80, (byte) 0x01, activeAlgorithm()};
     createVciKeyOverScp(ATTR_NONE);
     generateVciKeyOverScp();
     loadVciCvcOverScp(hex("7F210401020304"));
 
-    assertTrue(
-        contains(selectAppletWithData().getData(), advertisement),
-        "APT must advertise the suite whenever secure messaging is available");
+    byte[] apt = selectAppletWithData().getData();
+    assertEquals(0x61, apt[0] & 0xFF, "SELECT must return Application Property Template (0x61)");
+    byte[] ac =
+        tlvValue(java.util.Arrays.copyOfRange(apt, contentOffset(apt, 0), apt.length), (byte) 0xAC);
+
+    // SP 800-73-5 Part 2 Section 3.1.1 Table 5: cryptographic algorithm identifiers (0x80)
+    // precede the mandatory object identifier (0x06 01 00) inside tag 0xAC.
+    boolean sawSuite = false;
+    boolean sawOid = false;
+    int pos = 0;
+    while (pos < ac.length) {
+      int tag = ac[pos] & 0xFF;
+      int len = ac[pos + 1] & 0xFF;
+      int valStart = pos + 2;
+      if (tag == 0x80) {
+        assertFalse(sawOid, "Tag 0x80 must precede mandatory OID 0x06 inside tag 0xAC");
+        assertEquals(1, len, "Algorithm identifier length must be 1");
+        if (ac[valStart] == activeAlgorithm()) {
+          sawSuite = true;
+        }
+      } else if (tag == 0x06) {
+        assertFalse(sawOid, "Mandatory OID 0x06 must appear once");
+        assertEquals(1, len);
+        assertEquals(0x00, ac[valStart] & 0xFF);
+        sawOid = true;
+      } else {
+        org.junit.jupiter.api.Assertions.fail(String.format("Unexpected tag 0x%02X in 0xAC", tag));
+      }
+      pos = valStart + len;
+    }
+    assertTrue(sawSuite, "APT 0xAC must advertise the active SM cipher suite before 06 01 00");
+    assertTrue(sawOid, "APT 0xAC must terminate with mandatory OID 06 01 00");
   }
 
   /**
