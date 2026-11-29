@@ -13,7 +13,7 @@ import dev.mistial.tools.openfips201.common.CardTarget;
 import dev.mistial.tools.openfips201.common.GlobalPlatformSession;
 import dev.mistial.tools.openfips201.common.HexUtil;
 import dev.mistial.tools.openfips201.common.ScpConfig;
-import dev.mistial.tools.openfips201.emulator.SignalREmulatorFixture;
+import dev.mistial.tools.openfips201.emulator.LocalEmulatorFixture;
 import dev.mistial.tools.openfips201.profiles.ProfileLoader;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintWriter;
@@ -41,8 +41,7 @@ class CardKddVerificationTest {
 
   @Test
   void keyrollWithAnotherCardsKddIsRefusedBeforeAnyKeyChange() throws Exception {
-    try (SignalREmulatorFixture fixture =
-        SignalREmulatorFixture.start(PlaintextKeys.DEFAULT_KEY())) {
+    try (LocalEmulatorFixture fixture = LocalEmulatorFixture.start(PlaintextKeys.DEFAULT_KEY())) {
       CardTarget target = fixture.target();
       byte[] wrong = otherKdd(target);
 
@@ -63,8 +62,7 @@ class CardKddVerificationTest {
 
   @Test
   void gpKeysRotateWithAnotherCardsKddIsRefusedBeforeAnyKeyChange() throws Exception {
-    try (SignalREmulatorFixture fixture =
-        SignalREmulatorFixture.start(PlaintextKeys.DEFAULT_KEY())) {
+    try (LocalEmulatorFixture fixture = LocalEmulatorFixture.start(PlaintextKeys.DEFAULT_KEY())) {
       CardTarget target = fixture.target();
       CommandLine commandLine = new CommandLine(new OpenFips201Tool());
       ByteArrayOutputStream err = new ByteArrayOutputStream();
@@ -96,8 +94,7 @@ class CardKddVerificationTest {
 
   @Test
   void preflightWithAnotherCardsKddIsRefusedBeforeAuthentication() throws Exception {
-    try (SignalREmulatorFixture fixture =
-        SignalREmulatorFixture.start(PlaintextKeys.DEFAULT_KEY())) {
+    try (LocalEmulatorFixture fixture = LocalEmulatorFixture.start(PlaintextKeys.DEFAULT_KEY())) {
       CardTarget target = fixture.target();
       byte[] key = new byte[16];
       java.util.Arrays.fill(key, (byte) 0x11);
