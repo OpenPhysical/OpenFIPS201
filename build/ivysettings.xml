@@ -3,8 +3,8 @@
 
   <resolvers>
     <chain name="chained">
-      <ibiblio name="javacard.pro" m2compatible="true" root="https://javacard.pro/maven/"/>
       <ibiblio name="central" m2compatible="true"/>
+      <ibiblio name="javacard.pro" m2compatible="true" root="https://javacard.pro/maven/"/>
     </chain>
   </resolvers>
 </ivysettings>
