@@ -180,6 +180,65 @@ class OpenFIPS201LargeSecureMessagingCommandTest extends OpenFIPS201TestSupport 
   }
 
   /**
+   * Regression for #65: RSA-3072 GENERAL AUTHENTICATE wrapped under PIV SM (~418 octets) must
+   * reassemble and execute cleanly in CS2 builds as well as CS7 builds without triggering a 6988
+   * session-destroying buffer overflow.
+   */
+  @Test
+  void protectedRsa3072GeneralAuthenticateSucceedsOverSm() throws Exception {
+    final byte algRsa3072 = (byte) 0x05;
+    final int rsa3072Bytes = 384;
+    withMockedScp(
+        () -> {
+          assertSw(0x9000, selectApplet(), "SELECT");
+          byte[] define =
+              new byte[] {
+                0x66,
+                0x12,
+                (byte) 0x8B,
+                0x01,
+                KEY_AUTHENTICATION,
+                (byte) 0x8C,
+                0x01,
+                0x01,
+                (byte) 0x8D,
+                0x01,
+                0x09,
+                (byte) 0x8E,
+                0x01,
+                algRsa3072,
+                (byte) 0x8F,
+                0x01,
+                ROLE_SIGN,
+                (byte) 0x90,
+                0x01,
+                ATTR_NONE
+              };
+          assertSw(0x9000, transmit(0x84, 0xDB, 0xFF, 0xFF, define), "define RSA-3072 9A");
+          ResponseAPDU gen =
+              transmit(0x84, 0x47, 0x00, KEY_AUTHENTICATION & 0xFF, hex("AC03800105"), 256);
+          collectResponse(gen, "generate RSA-3072 9A");
+        });
+
+    assertSw(0x9000, transmit(0x00, 0x20, 0x00, 0x80, StandardCardProfile.PIN), "VERIFY PIN");
+    byte[] challenge = new byte[rsa3072Bytes];
+    challenge[0] = 0x00;
+    challenge[1] = 0x01;
+    Arrays.fill(challenge, 2, rsa3072Bytes - 33, (byte) 0xFF);
+    challenge[rsa3072Bytes - 33] = 0x00;
+    challenge[rsa3072Bytes - 1] = 0x42;
+
+    byte[] gaTemplate =
+        tlv((byte) 0x7C, concat(tlv((byte) 0x82, new byte[0]), tlv((byte) 0x81, challenge)));
+    ResponseAPDU first = protectedCommand(0x87, algRsa3072, KEY_AUTHENTICATION, gaTemplate);
+    byte[] wrappedResponse = collectResponse(first, "protected RSA-3072 GENERAL AUTHENTICATE");
+    assertTrue(
+        wrappedResponse.length > rsa3072Bytes,
+        "Protected RSA-3072 response must carry encrypted 384-byte signature plus SM status/MAC");
+    assertEquals((byte) 0x87, wrappedResponse[0], "Protected response starts with 87 DO");
+  }
+
+  /**
    * Establishes a fresh synthetic session, then sends {@code plaintext} as one protected command
    * split into chained frames, and returns the response to the final frame.
    */
