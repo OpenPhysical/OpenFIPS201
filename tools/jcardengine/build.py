@@ -2,13 +2,17 @@
 """Verified dependency cache for the source-built OpenPhysical emulator provider."""
 import argparse
 import base64
+from email.utils import parsedate_to_datetime
 import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
+import secrets
 import shutil
 import subprocess
 import tempfile
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -20,6 +24,7 @@ REPOSITORIES = {
     "javacard-pro-snapshots": "https://mvn.javacard.pro/public-snapshots/",
     "javacard-pro-vendors": "https://mvn.javacard.pro/vendors/",
 }
+CENTRAL_MIRROR = "https://maven-central.storage-download.googleapis.com/maven2/"
 SOURCE_COMMIT = "332a1b90d726ec5ed9d7d512045b3554dc1b0b33"
 SDK_COMMIT = "maven:vnd.oracle:javacard-sdk:26.0"
 MAX_ARTIFACT_BYTES = 128 * 1024 * 1024
@@ -72,7 +77,77 @@ def confined(root, name):
     return path
 
 
+def retry_delay(header, attempt):
+    # Retry-After can be delta seconds or an HTTP date (RFC 9110, section 10.2.3).
+    delay = 2 ** attempt + secrets.randbelow(1000) / 1000
+    if header:
+        try:
+            requested = int(header) if header.isdecimal() else parsedate_to_datetime(header).timestamp() - time.time()
+            delay = max(delay, requested)
+        except (ValueError, TypeError, OverflowError):
+            pass
+    return delay
+
+
+class RepositoryRedirect(urllib.request.HTTPRedirectHandler):
+    """Validate each redirect before urllib sends the next request."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        require_repository(newurl, req.full_url)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def require_repository(url, original):
+    roots = (CENTRAL_MIRROR,) if original.startswith(CENTRAL_MIRROR) else tuple(REPOSITORIES.values())
+    if not url.startswith(roots):
+        raise ValueError("Artifact redirected outside approved origins")
+
+
+def read_download(opener, target, size):
+    require_repository(target, target)
+    with opener.open(target, timeout=60) as response:
+        require_repository(response.url, target)
+        return response.read(size + 1)
+
+
+class Downloader:
+    """Keep a throttled Central endpoint out of the rest of this hydration."""
+
+    def __init__(self):
+        self.central = REPOSITORIES["central"]
+        self.opener = urllib.request.build_opener(RepositoryRedirect())
+
+    def fetch(self, item):
+        url = item["url"]
+        if not url.startswith(tuple(REPOSITORIES.values())):
+            raise ValueError("Unapproved artifact origin")
+        central = REPOSITORIES["central"]
+        for attempt in range(4):
+            target = self.central + url[len(central):] if url.startswith(central) else url
+            try:
+                return read_download(self.opener, target, item["size"])
+            except urllib.error.HTTPError as error:
+                error.close()
+                if attempt == 3 or error.code not in (408, 429, 500, 502, 503, 504):
+                    print(f"Download failed: HTTP {error.code} for {target}", flush=True)
+                    raise
+                self.retry(target, error, attempt)
+
+    def retry(self, target, error, attempt):
+        if target.startswith(REPOSITORIES["central"]):
+            self.central = CENTRAL_MIRROR
+            print(f"HTTP {error.code} for {target}; switching to the Central mirror", flush=True)
+            return
+        delay = retry_delay(error.headers.get("Retry-After"), attempt)
+        if delay > 60:
+            print(f"Retry-After exceeds 60 seconds for {target}", flush=True)
+            raise error
+        print(f"HTTP {error.code} for {target}; retrying in {delay:.1f}s", flush=True)
+        time.sleep(delay)
+
+
 def hydrate(lock, repository, source=None, source_repository=None, download=False):
+    downloader = Downloader()
     repository = Path(repository)
     repository.mkdir(parents=True, exist_ok=True)
     for item in lock["artifacts"]:
@@ -90,13 +165,7 @@ def hydrate(lock, repository, source=None, source_repository=None, download=Fals
                 raise ValueError("Vendor artifact requires the pinned source checkout")
             data = checked_bytes(confined(source, item["vendor"]), item)
         elif download and "url" in item:
-            url = item["url"]
-            if not any(url.startswith(prefix) for prefix in REPOSITORIES.values()):
-                raise ValueError("Unapproved artifact origin")
-            with urllib.request.urlopen(url, timeout=60) as response:
-                if not any(response.url.startswith(prefix) for prefix in REPOSITORIES.values()):
-                    raise ValueError("Artifact redirected outside approved origins")
-                data = response.read(item["size"] + 1)
+            data = downloader.fetch(item)
         else:
             raise ValueError("Missing locked artifact: " + item["path"])
         if len(data) != item["size"] or digest(data) != item["sha256"]:
@@ -338,9 +407,10 @@ def main():
         for item in lock["artifacts"]:
             checked_bytes(confined(args.repository, item["path"]), item)
     else:
-        hydrate(lock, args.repository, source=args.source, source_repository=args.source_repository, download=args.download)
         if args.operation == "hydrate":
-            hydrate({"artifacts": [MAVEN]}, args.repository, download=args.download)
+            lock = {"artifacts": [*lock["artifacts"], MAVEN]}
+        hydrate(lock, args.repository, source=args.source, source_repository=args.source_repository,
+                download=args.download)
 
 
 if __name__ == "__main__":
