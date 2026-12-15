@@ -34,7 +34,17 @@ class DownloadTests(unittest.TestCase):
     def hydrate(self):
         builder.hydrate({"artifacts": [self.item]}, self.root, download=True)
 
-    @patch("urllib.request.urlopen")
+    def test_redirect_is_checked_before_following_it(self):
+        handler = builder.RepositoryRedirect()
+        request = builder.urllib.request.Request(self.item["url"])
+        for target in ("file:///tmp/x.jar", "http://mvn.javacard.pro/public/x.jar", "https://example.org/x.jar"):
+            with self.subTest(target=target), self.assertRaises(ValueError):
+                handler.redirect_request(request, None, 302, "Found", {}, target)
+        allowed = self.item["url"] + ".redirect"
+        redirected = handler.redirect_request(request, None, 302, "Found", {}, allowed)
+        self.assertEqual(redirected.full_url, allowed)
+
+    @patch("urllib.request.OpenerDirector.open")
     def test_central_throttle_moves_remaining_downloads_to_mirror(self, fetch):
         central = builder.REPOSITORIES["central"]
         mirror = builder.CENTRAL_MIRROR
@@ -47,7 +57,7 @@ class DownloadTests(unittest.TestCase):
         self.assertEqual((self.root / "y.jar").read_bytes(), b"good")
 
     @patch("time.sleep")
-    @patch("urllib.request.urlopen")
+    @patch("urllib.request.OpenerDirector.open")
     def test_vendor_retries_same_url_after_requested_delay(self, fetch, sleep):
         fetch.side_effect = [self.error(429), self.response(self.item["url"])]
         self.hydrate()
@@ -60,7 +70,7 @@ class DownloadTests(unittest.TestCase):
         self.assertTrue(4 <= builder.retry_delay("invalid", 2) < 5)
 
     @patch("time.sleep")
-    @patch("urllib.request.urlopen")
+    @patch("urllib.request.OpenerDirector.open")
     def test_retry_budget_and_permanent_errors(self, fetch, sleep):
         for code, retry, attempts in [(503, "5", 4), (429, "120", 1), (404, "5", 1)]:
             with self.subTest(code=code):
@@ -73,7 +83,7 @@ class DownloadTests(unittest.TestCase):
                 self.assertEqual(sleep.call_count, attempts - 1)
                 self.assertFalse((self.root / "x.jar").exists())
 
-    @patch("urllib.request.urlopen")
+    @patch("urllib.request.OpenerDirector.open")
     def test_mirror_mismatch_or_redirect_is_never_published(self, fetch):
         self.item["url"] = builder.REPOSITORIES["central"] + "x.jar"
         for url, data in [(builder.CENTRAL_MIRROR + "x.jar", b"evil"), ("https://example.org/x.jar", b"good")]:

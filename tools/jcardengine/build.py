@@ -7,7 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
-import random
+import secrets
 import shutil
 import subprocess
 import tempfile
@@ -79,7 +79,7 @@ def confined(root, name):
 
 def retry_delay(header, attempt):
     # Retry-After can be delta seconds or an HTTP date (RFC 9110, section 10.2.3).
-    delay = 2 ** attempt + random.random()
+    delay = 2 ** attempt + secrets.randbelow(1000) / 1000
     if header:
         try:
             requested = int(header) if header.isdecimal() else parsedate_to_datetime(header).timestamp() - time.time()
@@ -89,11 +89,33 @@ def retry_delay(header, attempt):
     return delay
 
 
+class RepositoryRedirect(urllib.request.HTTPRedirectHandler):
+    """Validate each redirect before urllib sends the next request."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        require_repository(newurl, req.full_url)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def require_repository(url, original):
+    roots = (CENTRAL_MIRROR,) if original.startswith(CENTRAL_MIRROR) else tuple(REPOSITORIES.values())
+    if not url.startswith(roots):
+        raise ValueError("Artifact redirected outside approved origins")
+
+
+def read_download(opener, target, size):
+    require_repository(target, target)
+    with opener.open(target, timeout=60) as response:
+        require_repository(response.url, target)
+        return response.read(size + 1)
+
+
 class Downloader:
     """Keep a throttled Central endpoint out of the rest of this hydration."""
 
     def __init__(self):
         self.central = REPOSITORIES["central"]
+        self.opener = urllib.request.build_opener(RepositoryRedirect())
 
     def fetch(self, item):
         url = item["url"]
@@ -103,25 +125,25 @@ class Downloader:
         for attempt in range(4):
             target = self.central + url[len(central):] if url.startswith(central) else url
             try:
-                with urllib.request.urlopen(target, timeout=60) as response:
-                    if not (response.url.startswith(tuple(REPOSITORIES.values())) or
-                            (target.startswith(CENTRAL_MIRROR) and response.url.startswith(CENTRAL_MIRROR))):
-                        raise ValueError("Artifact redirected outside approved origins")
-                    return response.read(item["size"] + 1)
+                return read_download(self.opener, target, item["size"])
             except urllib.error.HTTPError as error:
                 error.close()
-                if error.code not in (408, 429, 500, 502, 503, 504) or attempt == 3:
+                if attempt == 3 or error.code not in (408, 429, 500, 502, 503, 504):
                     print(f"Download failed: HTTP {error.code} for {target}", flush=True)
                     raise
-                if target.startswith(central):
-                    self.central = CENTRAL_MIRROR
-                    print(f"HTTP {error.code} for {target}; switching to the Central mirror", flush=True)
-                    continue
-                delay = retry_delay(error.headers.get("Retry-After"), attempt)
-                if delay > 60:
-                    raise
-                print(f"HTTP {error.code} for {target}; retrying in {delay:.1f}s", flush=True)
-                time.sleep(delay)
+                self.retry(target, error, attempt)
+
+    def retry(self, target, error, attempt):
+        if target.startswith(REPOSITORIES["central"]):
+            self.central = CENTRAL_MIRROR
+            print(f"HTTP {error.code} for {target}; switching to the Central mirror", flush=True)
+            return
+        delay = retry_delay(error.headers.get("Retry-After"), attempt)
+        if delay > 60:
+            print(f"Retry-After exceeds 60 seconds for {target}", flush=True)
+            raise error
+        print(f"HTTP {error.code} for {target}; retrying in {delay:.1f}s", flush=True)
+        time.sleep(delay)
 
 
 def hydrate(lock, repository, source=None, source_repository=None, download=False):
