@@ -1,3 +1,6 @@
+> This document describes the upstream project. For the OpenPhysical fork, see
+> [the fork license](../LICENSE.md).
+
 > [!IMPORTANT]
 > This revision (and latest official release) of OpenFIPS201 is [v1.10.2](https://github.com/makinako/OpenFIPS201/releases/tag/v1.10.2). Although this works fine for many people, it has not been updated for a while due to the work on the FIPS 140-3 certified [v2.0.0 FIPS](https://github.com/makinako/OpenFIPS201/tree/release/v2-0-0-fips) code base.
 >

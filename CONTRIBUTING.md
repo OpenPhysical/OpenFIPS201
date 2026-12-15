@@ -2,6 +2,9 @@
 
 Thank you for contributing to the OpenPhysical fork of OpenFIPS201.
 
+The [Bounded Contribution Policy](CODE_OF_CONDUCT.md) applies to issues, pull requests,
+discussions and other project spaces. Keep feedback specific to the technical work.
+
 ## Code Guidelines
 
 - This is a cryptographic security product first and foremost. Take great care with cryptographic primitives, state transitions, memory zeroization, and input validation. Keep implementations simple, validate every input, and fail closed.

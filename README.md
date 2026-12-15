@@ -363,4 +363,11 @@ software must send canonical BER-TLV encodings.
 
 This repository is maintained by OpenPhysical and derives from the open-source
 [OpenFIPS201](https://github.com/makinako/OpenFIPS201) project commissioned by the Australian
-Department of Defence. It is distributed under the GNU GPL version 2 or later. See [LICENSE.md](LICENSE.md).
+Department of Defence.
+
+OpenPhysical distributes this fork under the [GNU GPL version 2 or later](COPYING)
+(`GPL-2.0-or-later`). See [LICENSE.md](LICENSE.md) for the scope of the license,
+the upstream MIT notice and the terms for previously distributed copies.
+
+See the [contribution guide](CONTRIBUTING.md) and the
+[Bounded Contribution Policy](CODE_OF_CONDUCT.md) before participating.

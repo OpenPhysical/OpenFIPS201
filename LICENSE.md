@@ -20,6 +20,9 @@ The MIT notice below covers the original [OpenFIPS201](https://github.com/makina
 material. In modified files, the original portions retain their MIT terms.
 Third-party code, tools and data retain their respective notices and licenses.
 
+The [Bounded Contribution Policy](CODE_OF_CONDUCT.md) has its own
+[MIT license](LICENSES/BoundedContributionPolicy-MIT.txt).
+
 ## Upstream OpenFIPS201 notice
 
 MIT License
