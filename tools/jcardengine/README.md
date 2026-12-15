@@ -4,6 +4,20 @@ This build preserves jCardEngine's Maven bytecode processing. It pins the upstre
 
 The applet default is `build/jcardengine/jcard.jar`. Ant validates its adjacent provenance against the reviewed source patch, dependency lock, toolchain and artifact hash without rebuilding. Missing or stale output fails closed. An explicit `jcard.engine.jar` override is a diagnostic path and emits an unverified-provenance notice.
 
+## CI dependency downloads
+
+The quality workflow prepares the provider and Ivy caches before the matrix and coverage
+jobs start. Each consumer verifies the provider again and can rebuild after cache eviction.
+The cache keys include the builder and lock inputs. Nothing from a failed hydration is
+published as a provider.
+
+On HTTP 408, 429, 500, 502, 503 or 504 from Maven Central, hydration switches to
+[Google’s Central mirror](https://docs.cloud.google.com/docs/buildpacks/java) for the
+rest of the invocation, including Maven itself. Java Card vendor inputs stay on their
+configured repository. Each file gets at most four attempts including the mirror switch.
+Same-host retries use exponential backoff with jitter and respect `Retry-After`. A requested
+wait over 60 seconds stops the build. Origin, size and SHA-256 failures stop immediately.
+
 ## Maintainer lock capture
 
 Use Java 17 through an explicit `JAVA_HOME`. In the exact patched source checkout, run the clean provider tests and tool package into an isolated local Maven repository:

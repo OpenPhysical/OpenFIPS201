@@ -39,7 +39,40 @@ jobs:
       - name: Check locked jCardEngine builder tests
         run: python3 -m unittest tools/jcardengine/test_build.py
 
+  # Finish the cache saves before either consumer starts. Both can recover from eviction.
+  dependencies:
+    name: Prepare test dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Build locked jCardEngine provider
+        uses: ./.github/actions/build-jcardengine
+
+      - uses: actions/cache@v6
+        id: ivy
+        with:
+          path: |
+            build/ivy
+            build/ivy2
+            build/lib
+          key: ivy-${{ runner.os }}-jdk17-${{ hashFiles('build/ivy.xml', 'build/ivysettings.xml') }}
+
+      # Populate Ivy once on a cold run. Consumers still resolve locally on a cache miss.
+      - name: Resolve Ant test dependencies
+        if: steps.ivy.outputs.cache-hit != 'true'
+        run: tools/ant/bin/ant -f build/build.xml resolve-test-deps
+
   test:
+    needs: dependencies
     name: Eight-profile test matrix
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -64,10 +97,10 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Build locked jCardEngine provider
+      - name: Restore and verify the locked provider
         uses: ./.github/actions/build-jcardengine
 
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
         with:
           path: |
             build/ivy
@@ -125,6 +158,7 @@ jobs:
           if-no-files-found: ignore
 
   coverage:
+    needs: dependencies
     name: Coverage ratchets
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -142,10 +176,10 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Build locked jCardEngine provider
+      - name: Restore and verify the locked provider
         uses: ./.github/actions/build-jcardengine
 
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
         with:
           path: |
             build/ivy

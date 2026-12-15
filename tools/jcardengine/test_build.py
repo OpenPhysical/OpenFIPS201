@@ -6,10 +6,81 @@ import zipfile
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import MagicMock, patch
+from urllib.error import HTTPError
 
 SPEC = importlib.util.spec_from_file_location("provider_build", Path(__file__).with_name("build.py"))
 builder = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(builder)
+
+
+class DownloadTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.item = {"path": "x.jar", "size": 4, "sha256": builder.digest(b"good"),
+                     "url": builder.REPOSITORIES["javacard-pro"] + "x.jar"}
+
+    def response(self, url, data=b"good"):
+        response = MagicMock(url=url)
+        response.__enter__.return_value = response
+        response.read.return_value = data
+        return response
+
+    def error(self, code, retry="5"):
+        return HTTPError(self.item["url"], code, "failure", {"Retry-After": retry}, None)
+
+    def hydrate(self):
+        builder.hydrate({"artifacts": [self.item]}, self.root, download=True)
+
+    @patch("urllib.request.urlopen")
+    def test_central_throttle_moves_remaining_downloads_to_mirror(self, fetch):
+        central = builder.REPOSITORIES["central"]
+        mirror = builder.CENTRAL_MIRROR
+        self.item["url"] = central + "x.jar"
+        second = dict(self.item, path="y.jar", url=central + "y.jar")
+        fetch.side_effect = [self.error(429), self.response(mirror + "x.jar"), self.response(mirror + "y.jar")]
+        builder.hydrate({"artifacts": [self.item, second]}, self.root, download=True)
+        self.assertEqual([c.args[0] for c in fetch.call_args_list],
+                         [central + "x.jar", mirror + "x.jar", mirror + "y.jar"])
+        self.assertEqual((self.root / "y.jar").read_bytes(), b"good")
+
+    @patch("time.sleep")
+    @patch("urllib.request.urlopen")
+    def test_vendor_retries_same_url_after_requested_delay(self, fetch, sleep):
+        fetch.side_effect = [self.error(429), self.response(self.item["url"])]
+        self.hydrate()
+        sleep.assert_called_once_with(5)
+        self.assertEqual([c.args[0] for c in fetch.call_args_list], [self.item["url"]] * 2)
+
+    @patch("time.time", return_value=0)
+    def test_retry_after_date_and_malformed_header(self, now):
+        self.assertEqual(builder.retry_delay("Thu, 01 Jan 1970 00:00:12 GMT", 0), 12)
+        self.assertTrue(4 <= builder.retry_delay("invalid", 2) < 5)
+
+    @patch("time.sleep")
+    @patch("urllib.request.urlopen")
+    def test_retry_budget_and_permanent_errors(self, fetch, sleep):
+        for code, retry, attempts in [(503, "5", 4), (429, "120", 1), (404, "5", 1)]:
+            with self.subTest(code=code):
+                fetch.reset_mock()
+                sleep.reset_mock()
+                fetch.side_effect = self.error(code, retry)
+                with self.assertRaises(HTTPError):
+                    self.hydrate()
+                self.assertEqual(fetch.call_count, attempts)
+                self.assertEqual(sleep.call_count, attempts - 1)
+                self.assertFalse((self.root / "x.jar").exists())
+
+    @patch("urllib.request.urlopen")
+    def test_mirror_mismatch_or_redirect_is_never_published(self, fetch):
+        self.item["url"] = builder.REPOSITORIES["central"] + "x.jar"
+        for url, data in [(builder.CENTRAL_MIRROR + "x.jar", b"evil"), ("https://example.org/x.jar", b"good")]:
+            fetch.side_effect = [self.error(429), self.response(url, data)]
+            with self.assertRaises(ValueError):
+                self.hydrate()
+            self.assertFalse((self.root / "x.jar").exists())
 
 
 class DependencyBoundaryTests(unittest.TestCase):
